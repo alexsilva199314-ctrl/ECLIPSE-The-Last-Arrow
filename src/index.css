@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #0b0d12;
+    color: #e6dfd1;
+    font-family: 'Cormorant Garamond', 'Noto Serif SC', Georgia, serif;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+
+  .pt-safe {
+    padding-top: max(env(safe-area-inset-top, 0px), 0px);
+  }
+
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 0px);
+  }
+
+  .px-safe {
+    padding-left: max(env(safe-area-inset-left, 0px), 0px);
+    padding-right: max(env(safe-area-inset-right, 0px), 0px);
+  }
+
+  html[lang='zh-CN'] body,
+  html[lang='zh-CN'] #root {
+    font-family: 'Noto Serif SC', 'Noto Sans SC', serif;
+  }
+}
+
+.font-display {
+  font-family: 'Cinzel', 'Noto Serif SC', Georgia, serif;
+}
+
+html[lang='zh-CN'] .font-display {
+  font-family: 'Noto Serif SC', 'Noto Sans SC', serif;
+  letter-spacing: 0.14em;
+}
+
+.font-mono-hud {
+  font-family: 'JetBrains Mono', 'Noto Sans SC', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.pixel-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.text-shadow-eclipse {
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.98), 0 0 24px rgba(0, 0, 0, 0.88), 0 1px 2px rgba(0, 0, 0, 1);
+}
+
+@keyframes localePop {
+  0% {
+    opacity: 0.72;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-locale-swap {
+  animation: localePop 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-reveal {
+  animation: fadeReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Hide OS cursor strictly during active gameplay when managed by CursorManager */
+body.cursor-hidden-active,
+body.cursor-hidden-active canvas {
+  cursor: none !important;
+}
+
+/* Custom dark-fantasy pixel-art arrowhead cursor visual states */
+.eclipse-cursor {
+  transition: opacity 90ms ease-out;
+}
+
+.eclipse-cursor .cursor-blade {
+  fill: #d8b464;
+}
+.eclipse-cursor .cursor-highlight {
+  fill: #f4ebd0;
+}
+.eclipse-cursor .cursor-gem {
+  fill: #c94b5a;
+}
+.eclipse-cursor .cursor-shaft {
+  fill: #a88746;
+}
+.eclipse-cursor .cursor-tip {
+  fill: #fff7dc;
+}
+
+.eclipse-cursor[data-arrow-visual='charging'] .cursor-blade {
+  fill: #f0cf7b;
+}
+.eclipse-cursor[data-arrow-visual='charging'] .eclipse-cursor-svg {
+  filter: drop-shadow(0 0 5px rgba(255, 232, 150, 0.72));
+}
+
+.eclipse-cursor[data-arrow-visual='away'] .cursor-blade {
+  fill: #6e7782;
+}
+.eclipse-cursor[data-arrow-visual='away'] .cursor-highlight {
+  fill: #a2aab3;
+}
+.eclipse-cursor[data-arrow-visual='away'] .cursor-gem {
+  fill: #4b5259;
+}
+.eclipse-cursor[data-arrow-visual='away'] .cursor-shaft {
+  fill: #545b63;
+}
+.eclipse-cursor[data-arrow-visual='away'] .cursor-tip {
+  fill: #c5cdd6;
+}
+.eclipse-cursor[data-arrow-visual='away'] .eclipse-cursor-svg {
+  filter: none;
+  opacity: 0.78;
+}
+
+@keyframes cursorRecallPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px rgba(230, 195, 115, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 8px rgba(255, 236, 158, 0.95));
+  }
+}
+
+.eclipse-cursor[data-arrow-visual='recall'] .cursor-blade {
+  fill: #f2cf72;
+}
+.eclipse-cursor[data-arrow-visual='recall'] .cursor-highlight {
+  fill: #fff8de;
+}
+.eclipse-cursor[data-arrow-visual='recall'] .cursor-gem {
+  fill: #ffe89e;
+}
+.eclipse-cursor[data-arrow-visual='recall'] .eclipse-cursor-svg {
+  animation: cursorRecallPulse 520ms ease-in-out infinite;
+}
+

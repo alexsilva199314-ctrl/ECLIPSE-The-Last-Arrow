@@ -1,0 +1,171 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidBossSplitMs(val) {
+      return val is int && val >= 100 && val <= 36000000;
+    }
+
+    function isValidBossTimesMap(splits) {
+      return splits is map
+        && splits.keys().hasAll([
+          'guardian',
+          'matriarch',
+          'worldroot',
+          'stag',
+          'choir',
+          'saint',
+          'king',
+          'leviathan',
+          'tide',
+          'colossus',
+          'oracle',
+          'furnace'
+        ])
+        && splits.keys().hasOnly([
+          'guardian',
+          'matriarch',
+          'worldroot',
+          'stag',
+          'choir',
+          'saint',
+          'king',
+          'leviathan',
+          'tide',
+          'colossus',
+          'oracle',
+          'furnace'
+        ])
+        && isValidBossSplitMs(splits.guardian)
+        && isValidBossSplitMs(splits.matriarch)
+        && isValidBossSplitMs(splits.worldroot)
+        && isValidBossSplitMs(splits.stag)
+        && isValidBossSplitMs(splits.choir)
+        && isValidBossSplitMs(splits.saint)
+        && isValidBossSplitMs(splits.king)
+        && isValidBossSplitMs(splits.leviathan)
+        && isValidBossSplitMs(splits.tide)
+        && isValidBossSplitMs(splits.colossus)
+        && isValidBossSplitMs(splits.oracle)
+        && isValidBossSplitMs(splits.furnace);
+    }
+
+    // Pillar 2: Standalone Validation Blueprint matching firebase-blueprint.json verbatim
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'playerName',
+          'countryCode',
+          'completionTimeSeconds',
+          'deaths',
+          'userId',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'playerName',
+          'countryCode',
+          'completionTimeSeconds',
+          'deaths',
+          'userId',
+          'createdAt'
+        ])
+        && data.playerName is string
+        && data.playerName.size() >= 2
+        && data.playerName.size() <= 24
+        && data.countryCode is string
+        && data.countryCode.size() == 2
+        && data.countryCode.matches('^[A-Z]{2}$')
+        && data.completionTimeSeconds is int
+        && data.completionTimeSeconds >= 1
+        && data.completionTimeSeconds <= 360000
+        && data.deaths is int
+        && data.deaths >= 0
+        && data.deaths <= 99999
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidBossRushEntry(data) {
+      return data.keys().hasAll([
+          'playerName',
+          'countryCode',
+          'totalTimeMs',
+          'bossTimesMs',
+          'deaths',
+          'userId',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'playerName',
+          'countryCode',
+          'totalTimeMs',
+          'bossTimesMs',
+          'deaths',
+          'userId',
+          'createdAt'
+        ])
+        && data.playerName is string
+        && data.playerName.size() >= 2
+        && data.playerName.size() <= 24
+        && data.countryCode is string
+        && data.countryCode.size() == 2
+        && data.countryCode.matches('^[A-Z]{2}$')
+        && data.totalTimeMs is int
+        && data.totalTimeMs >= 1000
+        && data.totalTimeMs <= 360000000
+        && isValidBossTimesMap(data.bossTimesMs)
+        && data.deaths is int
+        && data.deaths >= 0
+        && data.deaths <= 99999
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // Public global completion-time leaderboard (no PII stored; immutable once created)
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if resource.data.completionTimeSeconds >= 1;
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming());
+      allow update, delete: if false;
+    }
+
+    // Public global Boss Rush leaderboard with per-boss split times and total time (no PII; immutable)
+    match /boss_rush_leaderboard/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if resource.data.totalTimeMs >= 1000;
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidBossRushEntry(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

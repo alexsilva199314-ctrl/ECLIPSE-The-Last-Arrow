@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="68%">
+      <stop offset="0%" stop-color="#171d29" />
+      <stop offset="65%" stop-color="#0d1118" />
+      <stop offset="100%" stop-color="#07090e" />
+    </radialGradient>
+    <radialGradient id="corona" cx="50%" cy="50%" r="50%">
+      <stop offset="48%" stop-color="#ffe8a3" stop-opacity="0.95" />
+      <stop offset="62%" stop-color="#e6c373" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#e6c373" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="url(#bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="54" fill="none" stroke="#e6c373" stroke-opacity="0.32" stroke-width="4" />
+  <circle cx="256" cy="256" r="196" fill="url(#corona)" />
+  <circle cx="256" cy="256" r="146" fill="none" stroke="#e6c373" stroke-opacity="0.38" stroke-width="5" />
+  <circle cx="256" cy="256" r="112" fill="#e6c373" />
+  <circle cx="256" cy="256" r="95" fill="#090c12" />
+  <line x1="76" y1="256" x2="412" y2="256" stroke="#fff3c4" stroke-width="12" stroke-linecap="round" />
+  <polygon points="444,256 392,226 392,286" fill="#fff3c4" />
+  <polygon points="68,256 122,232 108,256 122,280" fill="#c94b5a" />
+</svg>

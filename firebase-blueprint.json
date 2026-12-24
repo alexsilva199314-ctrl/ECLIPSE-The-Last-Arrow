@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "A public completion-time ranking record submitted by a player after finishing ECLIPSE - The Last Arrow.",
+      "type": "object",
+      "properties": {
+        "playerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "description": "Public display name chosen by the player for the ranking."
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$",
+          "description": "ISO 3166-1 alpha-2 uppercase country code."
+        },
+        "completionTimeSeconds": {
+          "type": "number",
+          "description": "Total elapsed run completion time in whole seconds (>= 1)."
+        },
+        "deaths": {
+          "type": "number",
+          "description": "Total player deaths accumulated during the completed run (>= 0)."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the authenticated player who submitted the record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recording when the completion entry was created."
+        }
+      },
+      "required": [
+        "playerName",
+        "countryCode",
+        "completionTimeSeconds",
+        "deaths",
+        "userId",
+        "createdAt"
+      ]
+    },
+    "BossRushLeaderboardEntry": {
+      "title": "BossRushLeaderboardEntry",
+      "description": "A public Boss Rush completion record with individual per-boss defeat times (ms) and total time (ms).",
+      "type": "object",
+      "properties": {
+        "playerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "description": "Public display name chosen by the player for the Boss Rush ranking."
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$",
+          "description": "ISO 3166-1 alpha-2 uppercase country code."
+        },
+        "totalTimeMs": {
+          "type": "number",
+          "description": "Total Boss Rush completion time across all 12 guardians in milliseconds (>= 1000)."
+        },
+        "bossTimesMs": {
+          "type": "object",
+          "description": "Exact map of all 12 BossId keys (guardian, matriarch, worldroot, stag, choir, saint, king, leviathan, tide, colossus, oracle, furnace) to individual defeat times in milliseconds."
+        },
+        "deaths": {
+          "type": "number",
+          "description": "Total player deaths accumulated during the Boss Rush run (>= 0)."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the authenticated player who submitted the Boss Rush record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recording when the Boss Rush entry was created."
+        }
+      },
+      "required": [
+        "playerName",
+        "countryCode",
+        "totalTimeMs",
+        "bossTimesMs",
+        "deaths",
+        "userId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public global completion-time leaderboard entries sorted by fastest completion time."
+    },
+    "/boss_rush_leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/BossRushLeaderboardEntry"
+      },
+      "description": "Public global Boss Rush leaderboard entries storing individual per-boss defeat times and total completion time."
+    }
+  }
+}
