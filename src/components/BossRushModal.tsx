@@ -71,7 +71,7 @@ export function BossRushModal({
 
   const handleSubmitBossRushRanking = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (bossRush.immortalUsed || submitting || submittedEntryId) return;
+    if (submitting || submittedEntryId) return;
 
     const check = sanitizeBossRushInput({
       playerName,
@@ -204,23 +204,7 @@ export function BossRushModal({
               <p className="font-display text-xs tracking-[0.18em] uppercase text-[#f4e4bc]">
                 {t.ranking.registerBossRushTitle}
               </p>
-              {bossRush.immortalUsed ? (
-                <div
-                  data-testid="boss-rush-ranking-immortal-blocked"
-                  className="flex flex-col items-start gap-2.5"
-                >
-                  <p className="text-xs text-[#e6c373] leading-relaxed">
-                    {t.ranking.immortalBlockedNotice}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onOpenBossRushRanking()}
-                    className="px-3.5 py-2 font-mono-hud text-[10px] tracking-[0.14em] uppercase border border-[#d6c39c]/32 text-[#d6cbb8] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer"
-                  >
-                    {t.ranking.viewBossRushRanking}
-                  </button>
-                </div>
-              ) : submittedEntryId ? (
+              {submittedEntryId ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-[#8fe8b9]">{t.ranking.submittedSuccess}</p>
                   <button

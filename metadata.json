@@ -1,6 +1,6 @@
 {
   "name": "ECLIPSE — The Last Arrow",
-  "description": "A minimalist dark fantasy 2D pixel art action boss-rush game with one arrow, one hit point, and four colossal ancient bosses.",
+  "description": "A minimalist dark fantasy 2D pixel art action boss-rush game with one arrow, one hit point, and twelve ancient elemental guardians.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

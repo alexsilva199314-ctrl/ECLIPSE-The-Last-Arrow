@@ -71,18 +71,12 @@ test('formatRankingTime and getDefaultCountryForLocale work across short and lon
   assert.equal(getDefaultCountryForLocale('zh-CN'), 'CN');
 });
 
-test('temporary immortalMode prevents death in killPlayer and restores lethality when disabled', () => {
+test('killPlayer strictly enforces 1-HP lethality for official launch (no invulnerable test mode)', () => {
   const state = createInitialGameState(null, true);
-  state.immortalMode = true;
+  assert.equal('immortalMode' in state, false, 'immortalMode must be removed from launch GameState');
 
   killPlayer(state, 'guardian');
-  assert.equal(state.player.alive, true, 'Player must survive lethal hit while immortalMode is enabled');
-  assert.equal(state.deaths, 0, 'Deaths must not increment while immortalMode is enabled');
-  assert.ok(state.player.invulnTimer > 0, 'Brief ward invulnerability should trigger');
-
-  state.immortalMode = false;
-  state.player.invulnTimer = 0;
-  killPlayer(state, 'guardian');
-  assert.equal(state.player.alive, false, 'Player must die normally once immortalMode is disabled');
+  assert.equal(state.player.alive, false, 'Any hit must be immediately lethal with 1 HP');
+  assert.equal(state.player.hp, 0);
   assert.equal(state.deaths, 1);
 });

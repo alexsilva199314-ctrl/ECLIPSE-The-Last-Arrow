@@ -31,7 +31,6 @@ interface FinalEndingOverlayProps {
   isCJK: boolean;
   completionTimeSeconds: number;
   deaths: number;
-  immortalUsed?: boolean;
   onEndingReachedComplete: () => void;
   onReturnToTitle: () => void;
   onNewJourney: () => void;
@@ -67,7 +66,6 @@ export function FinalEndingOverlay({
   isCJK,
   completionTimeSeconds,
   deaths,
-  immortalUsed = false,
   onEndingReachedComplete,
   onReturnToTitle,
   onNewJourney,
@@ -95,7 +93,7 @@ export function FinalEndingOverlay({
 
   const handleRankingSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (immortalUsed || submitting || submittedEntryId) return;
+    if (submitting || submittedEntryId) return;
 
     const check = sanitizeRankingInput({
       playerName,
@@ -522,23 +520,7 @@ export function FinalEndingOverlay({
 
             {snapshot.actionsVisible && !replayMode && (
               <>
-                {immortalUsed ? (
-                  <div
-                    data-testid="ending-ranking-immortal-blocked"
-                    className="pointer-events-auto w-full border border-[#d6c39c]/32 bg-[#090d16]/90 px-4 sm:px-5 py-3.5 text-center space-y-2.5 shadow-[0_18px_46px_rgba(0,0,0,0.82)]"
-                  >
-                    <p className="text-xs text-[#e6c373] leading-relaxed">
-                      {t.ranking.immortalBlockedNotice}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onOpenRanking()}
-                      className="px-4 py-2 font-display text-[11px] tracking-[0.16em] uppercase border border-[#d6c39c]/38 bg-[#101521] text-[#dfd6c3] hover:border-[#e6c373]/75 hover:text-[#fff2cc] transition-colors cursor-pointer"
-                    >
-                      {t.ranking.viewRanking}
-                    </button>
-                  </div>
-                ) : !registerOpen && !submittedEntryId ? (
+                {!registerOpen && !submittedEntryId ? (
                   <div
                     data-testid="ending-ranking-collapsed"
                     className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5"

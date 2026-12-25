@@ -628,33 +628,32 @@ test('Boss Rush split delta compares against Personal Best and protects records 
   assert.equal(fasterState.bossRush.lastSplitDelta!.isBest, true);
   assert.equal(fasterState.bossRush.bestSplitsMs[stage1Id], 10000);
 
-  // Immortal Mode active during Boss Rush -> sets bossRush.immortalUsed and does NOT overwrite PB
-  const immortalState = createInitialGameState(null, true);
-  immortalState.bossRush.bestSplitsMs = { [stage1Id]: 12500 };
-  immortalState.immortalMode = true;
-  startBossRush(immortalState, world, true);
-  assert.equal(immortalState.bossRush.immortalUsed, true, 'Starting Boss Rush with Immortal Mode active must mark bossRush.immortalUsed');
-  const immortalBoss = immortalState.bosses[stage1Id];
-  immortalBoss.introTimer = 0;
-  immortalBoss.sealsRemaining = 1;
-  immortalState.bossRush.stageElapsedSeconds = 4.0;
-  triggerBossHit(immortalState, immortalBoss, immortalBoss.x, immortalBoss.y, false);
-  assert.equal(immortalState.bossRush.bestSplitsMs[stage1Id], 12500, 'Immortal Mode run must never overwrite Personal Best split');
-  assert.equal(immortalState.bossRush.lastSplitDelta!.isBest, false);
+  // Slower run -> positive delta and does NOT overwrite PB
+  const slowerState = createInitialGameState(null, true);
+  slowerState.bossRush.bestSplitsMs = { [stage1Id]: 10000 };
+  startBossRush(slowerState, world, true);
+  const slowerBoss = slowerState.bosses[stage1Id];
+  slowerBoss.introTimer = 0;
+  slowerBoss.sealsRemaining = 1;
+  slowerState.bossRush.stageElapsedSeconds = 14.0;
+  triggerBossHit(slowerState, slowerBoss, slowerBoss.x, slowerBoss.y, false);
+  assert.equal(slowerState.bossRush.bestSplitsMs[stage1Id], 10000, 'Slower run must not overwrite Personal Best split');
+  assert.equal(slowerState.bossRush.lastSplitDelta!.deltaMs, 4000);
+  assert.equal(slowerState.bossRush.lastSplitDelta!.isBest, false);
 });
 
-test('Immortal Mode taint persists in NarrativeManager and resets cleanly on New Game', () => {
+test('NarrativeManager ignores legacy test flags when parsing saves and resets cleanly on New Game', () => {
   const manager = new NarrativeManager(createDefaultNarrativeSave());
-  assert.equal(manager.getSnapshot().immortalUsedInRun, false);
+  assert.equal('immortalUsedInRun' in manager.getSnapshot(), false, 'Launch NarrativeSaveData must not carry test flags');
 
-  manager.markImmortalUsedInRun();
-  assert.equal(manager.getSnapshot().immortalUsedInRun, true);
-
+  manager.updateRunStats(3, 120);
+  assert.equal(manager.getSavedDeaths(), 3);
   manager.resetRunMemorials();
-  assert.equal(manager.getSnapshot().immortalUsedInRun, false, 'New Game resetRunMemorials must clear immortalUsedInRun');
+  assert.equal(manager.getSavedDeaths(), 0, 'New Game resetRunMemorials must reset deaths cleanly');
+  assert.equal(manager.getSavedElapsedSeconds(), 0, 'New Game resetRunMemorials must reset timer cleanly');
 });
 
-test('Mastery Seals unlock on valid feats, block during Immortal Mode, and persist across New Game', () => {
+test('Mastery Seals unlock on valid feats and persist across New Game', () => {
   const world = createWorld();
   const state = createInitialGameState(null, true);
   const firstBossId = 'stag';
@@ -675,18 +674,6 @@ test('Mastery Seals unlock on valid feats, block during Immortal Mode, and persi
   const fresh = resetFullRun(state, world);
   assert.ok(fresh.unlockedAchievements.includes('recall_master'), 'Mastery Seals must persist across New Game');
   assert.ok(fresh.unlockedAchievements.includes('sharpshooter'), 'Mastery Seals must persist across New Game');
-
-  // Immortal Mode blocks Mastery Seal unlocks
-  const tainted = createInitialGameState(null, true);
-  tainted.immortalMode = true;
-  tainted.activeBossId = firstBossId;
-  const taintedBoss = tainted.bosses[firstBossId];
-  taintedBoss.active = true;
-  taintedBoss.introTimer = 0;
-  taintedBoss.sealsRemaining = 1;
-  tainted.bossFightShotsFired = 1;
-  triggerBossHit(tainted, taintedBoss, taintedBoss.x, taintedBoss.y, true);
-  assert.equal(tainted.unlockedAchievements.length, 0, 'Immortal Mode must block competitive Mastery Seal unlocks');
 });
 
 test('Anonymous ranking sanitization enforces strict schema without userId', () => {

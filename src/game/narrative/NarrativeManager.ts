@@ -18,7 +18,6 @@ export interface NarrativeSaveData {
   endingCompleted: boolean;
   deaths: number;
   elapsedSeconds: number;
-  immortalUsedInRun: boolean;
 }
 
 export const NARRATIVE_STORAGE_KEY = 'eclipse_narrative_v2';
@@ -41,7 +40,6 @@ export function createDefaultNarrativeSave(): NarrativeSaveData {
     endingCompleted: false,
     deaths: 0,
     elapsedSeconds: 0,
-    immortalUsedInRun: false,
   };
 }
 
@@ -105,7 +103,6 @@ export function parseNarrativeSave(raw: string | null): NarrativeSaveData {
       endingCompleted: Boolean(parsed.endingCompleted),
       deaths,
       elapsedSeconds,
-      immortalUsedInRun: Boolean(parsed.immortalUsedInRun),
     };
   } catch {
     return createDefaultNarrativeSave();
@@ -192,7 +189,6 @@ export class NarrativeManager {
       endingCompleted: this.data.endingCompleted,
       deaths: this.data.deaths,
       elapsedSeconds: this.data.elapsedSeconds,
-      immortalUsedInRun: this.data.immortalUsedInRun,
     };
   }
 
@@ -234,17 +230,6 @@ export class NarrativeManager {
       this.data.deaths = cleanDeaths;
       this.data.elapsedSeconds = cleanElapsed;
       this.data.hasActiveSave = true;
-      this.save();
-    }
-  }
-
-  public getImmortalUsedInRun(): boolean {
-    return this.data.immortalUsedInRun;
-  }
-
-  public markImmortalUsedInRun(): void {
-    if (!this.data.immortalUsedInRun) {
-      this.data.immortalUsedInRun = true;
       this.save();
     }
   }
@@ -352,7 +337,6 @@ export class NarrativeManager {
     this.data.endingCompleted = false;
     this.data.deaths = 0;
     this.data.elapsedSeconds = 0;
-    this.data.immortalUsedInRun = false;
     this.data.hasActiveSave = true;
     // IMPORTANT: Never clear this.postGameUnlocked or POST_GAME_UNLOCKS_STORAGE_KEY
     this.save();

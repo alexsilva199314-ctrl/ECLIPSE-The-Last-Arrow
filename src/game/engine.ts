@@ -134,7 +134,6 @@ export class GameEngine {
   private endingPreviewActive = false;
   private uiModalOpen = false;
   private mobileMode = false;
-  private immortalMode = false;
   private gpMoveActive = false;
   private gpAimActive = false;
   private gpPrevShoot = false;
@@ -488,7 +487,6 @@ export class GameEngine {
     if (this.narrative.hasSaveData()) {
       this.state.deaths = this.narrative.getSavedDeaths();
       this.state.elapsedRunTime = this.narrative.getSavedElapsedSeconds();
-      this.state.immortalUsedInRun = this.narrative.getImmortalUsedInRun() || this.immortalMode;
     }
     if (savedDefeated.length > 0) {
       this.state.defeatedBosses = [...savedDefeated];
@@ -551,9 +549,6 @@ export class GameEngine {
       this.state.screenState === 'paused' ||
       this.state.screenState === 'gameover'
     ) {
-      if (this.state.immortalUsedInRun) {
-        this.narrative.markImmortalUsedInRun();
-      }
       this.narrative.updateRunStats(this.state.deaths, this.state.elapsedRunTime);
     }
   }
@@ -563,7 +558,7 @@ export class GameEngine {
     this.state.postGameUnlocked = true;
     this.narrative.markEndingCompleted();
     unlockMasterySeal(this.state, 'first_eclipse');
-    if (!this.state.immortalUsedInRun && !this.state.immortalMode && this.state.deaths === 0) {
+    if (this.state.deaths === 0) {
       unlockMasterySeal(this.state, 'deathless_campaign');
     }
     saveUnlockedAchievements(this.state.unlockedAchievements as AchievementId[]);
@@ -628,7 +623,6 @@ export class GameEngine {
     const prevSplits = this.state.bossRush.bestSplitsMs;
     const prevAch = this.state.unlockedAchievements;
     this.state = createInitialGameState(prevBest, true, prevBrBest, prevSplits, prevAch);
-    this.state.immortalMode = this.immortalMode;
     this.state.endingCompleted = this.narrative.hasCompletedEnding();
     this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     enterBossRushTemple(this.state, this.world, true);
@@ -674,7 +668,6 @@ export class GameEngine {
       const prevSplits = this.state.bossRush.bestSplitsMs;
       const prevAch = this.state.unlockedAchievements;
       this.state = createInitialGameState(prevBest, true, prevBrBest, prevSplits, prevAch);
-      this.state.immortalMode = this.immortalMode;
       this.state.endingCompleted = this.narrative.hasCompletedEnding();
       this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     }
@@ -890,7 +883,6 @@ export class GameEngine {
       this.state.bossRush.bestSplitsMs,
       this.state.unlockedAchievements
     );
-    this.state.immortalMode = this.immortalMode;
     this.hydrateNarrativeIntoState();
     this.narrative.markRunStarted();
     this.clearHeldInputs();
@@ -905,11 +897,6 @@ export class GameEngine {
     this.narrative.markRunStarted();
     this.world = createWorld();
     this.state = resetFullRun(this.state, this.world);
-    this.state.immortalMode = this.immortalMode;
-    this.state.immortalUsedInRun = this.immortalMode;
-    if (this.immortalMode) {
-      this.narrative.markImmortalUsedInRun();
-    }
     this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
     this.clearHeldInputs();
@@ -929,7 +916,6 @@ export class GameEngine {
         this.state.bossRush.bestSplitsMs,
         this.state.unlockedAchievements
       );
-      this.state.immortalMode = this.immortalMode;
       this.hydrateNarrativeIntoState();
       this.narrative.markRunStarted();
     } else if (this.state.screenState === 'gameover') {
@@ -938,8 +924,6 @@ export class GameEngine {
       this.narrative.resetRunMemorials();
       this.world = createWorld();
       this.state = resetFullRun(this.state, this.world);
-      this.state.immortalMode = this.immortalMode;
-      this.state.immortalUsedInRun = this.immortalMode;
       this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
       this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
     } else if (this.state.screenState === 'paused') {
@@ -995,41 +979,12 @@ export class GameEngine {
     this.narrative.resetRunMemorials();
     this.world = createWorld();
     this.state = resetFullRun(this.state, this.world);
-    this.state.immortalMode = this.immortalMode;
-    this.state.immortalUsedInRun = this.immortalMode;
-    if (this.immortalMode) {
-      this.narrative.markImmortalUsedInRun();
-    }
     this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
     this.clearHeldInputs();
     this.syncBodyDataset();
     this.emitHud(true);
     this.canvas.focus({ preventScroll: true });
-  }
-
-  public setImmortalMode(enabled: boolean): void {
-    this.immortalMode = enabled;
-    this.state.immortalMode = enabled;
-    if (enabled) {
-      if (this.state.bossRush.active) {
-        this.state.bossRush.immortalUsed = true;
-      } else if (
-        !this.state.bossRush.inTemple &&
-        !this.state.bossRush.completed &&
-        this.state.rematchBossId === null &&
-        (this.state.screenState === 'playing' || this.state.screenState === 'paused')
-      ) {
-        this.state.immortalUsedInRun = true;
-        this.narrative.markImmortalUsedInRun();
-      }
-    }
-    this.emitHud(true);
-  }
-
-  public toggleImmortalMode(): boolean {
-    this.setImmortalMode(!this.immortalMode);
-    return this.immortalMode;
   }
 
   public retryFromCheckpoint(): void {
@@ -1080,7 +1035,6 @@ export class GameEngine {
       this.state.bossRush.bestSplitsMs,
       this.state.unlockedAchievements
     );
-    this.state.immortalMode = this.immortalMode;
     this.hydrateNarrativeIntoState();
     this.clearHeldInputs();
     this.syncBodyDataset();
@@ -1694,8 +1648,6 @@ export class GameEngine {
       we: snap.watcherEchoTimer > 0.1 ? 1 : 0,
       hs: snap.hasSaveData ? 1 : 0,
       pgu: snap.postGameUnlocked ? 1 : 0,
-      im: snap.immortalMode ? 1 : 0,
-      imu: snap.immortalUsedInRun ? 1 : 0,
       ach: snap.unlockedAchievements.length,
       acht: snap.achievementToast ? `${snap.achievementToast.id}_${snap.achievementToast.alpha.toFixed(1)}` : null,
       gp: snap.gamepadActive ? 1 : 0,
@@ -1707,7 +1659,6 @@ export class GameEngine {
       brc: snap.bossRush.completed ? 1 : 0,
       brl: snap.bossRush.launchedFromMenu ? 1 : 0,
       brp: snap.bossRush.inTemple ? 1 : 0,
-      bimu: snap.bossRush.immortalUsed ? 1 : 0,
       bsd: snap.bossRush.lastSplitDelta
         ? `${snap.bossRush.lastSplitDelta.bossId}_${snap.bossRush.lastSplitDelta.alpha.toFixed(1)}`
         : null,

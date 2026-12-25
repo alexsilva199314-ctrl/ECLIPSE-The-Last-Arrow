@@ -478,7 +478,6 @@ export interface HudSnapshot {
     newRecord: boolean;
     launchedFromMenu: boolean;
     inTemple: boolean;
-    immortalUsed: boolean;
     bestSplitsMs: Partial<Record<BossId, number>>;
     lastSplitDelta: {
       bossId: BossId;
@@ -507,8 +506,6 @@ export interface HudSnapshot {
   worldDrainProgress: number;
   hasSaveData: boolean;
   postGameUnlocked: boolean;
-  immortalMode: boolean;
-  immortalUsedInRun: boolean;
   unlockedAchievements: string[];
   achievementToast: { id: string; alpha: number } | null;
   gamepadActive: boolean;
@@ -609,7 +606,6 @@ export interface GameState {
     newRecord: boolean;
     launchedFromMenu: boolean;
     inTemple: boolean;
-    immortalUsed: boolean;
     bestSplitsMs: Partial<Record<BossId, number>>;
     lastSplitDelta: {
       bossId: BossId;
@@ -622,8 +618,6 @@ export interface GameState {
   recallSoundCooldown: number;
   worldDrainProgress: number;
   guidingLight: GuidingLightState;
-  immortalMode: boolean;
-  immortalUsedInRun: boolean;
   trainingDummyHitTimer: number;
   trainingDummyHits: number;
   bossFightShotsFired: number;

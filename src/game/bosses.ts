@@ -446,7 +446,7 @@ export function triggerBossHit(
     intensity: 1,
   });
 
-  if (isRecallHit && !state.immortalMode) {
+  if (isRecallHit) {
     unlockMasterySeal(state, 'recall_master');
   }
 
@@ -458,7 +458,6 @@ export function triggerBossHit(
 
   if (boss.sealsRemaining <= 0) {
     if (
-      !state.immortalMode &&
       state.bossFightShotsFired > 0 &&
       state.bossFightShotsFired === state.bossFightShotsHit
     ) {
@@ -469,10 +468,7 @@ export function triggerBossHit(
       state.bossRush.bossSplitsMs[boss.id] = splitMs;
       const prevBest = state.bossRush.bestSplitsMs[boss.id];
       const deltaMs = prevBest !== undefined ? splitMs - prevBest : null;
-      const isBest =
-        !state.bossRush.immortalUsed &&
-        !state.immortalMode &&
-        (prevBest === undefined || splitMs < prevBest);
+      const isBest = prevBest === undefined || splitMs < prevBest;
       if (isBest) {
         state.bossRush.bestSplitsMs[boss.id] = splitMs;
       }
@@ -586,22 +582,19 @@ export function stepBossAI(state: GameState, boss: BossEntity, dt: number): void
           state.bossRush.active = false;
           state.bossRush.completed = true;
           state.bossRush.transitionTimer = 0;
-          const cleanBossRush = !state.bossRush.immortalUsed && !state.immortalMode;
           const prevBest = state.bossRush.bestTimeSeconds;
-          if (cleanBossRush && (prevBest === null || state.bossRush.elapsedSeconds < prevBest)) {
+          if (prevBest === null || state.bossRush.elapsedSeconds < prevBest) {
             state.bossRush.bestTimeSeconds = state.bossRush.elapsedSeconds;
             state.bossRush.newRecord = true;
           } else {
             state.bossRush.newRecord = false;
           }
-          if (cleanBossRush) {
-            unlockMasterySeal(state, 'boss_rush_clear');
-            if (state.bossRush.deaths === 0) {
-              unlockMasterySeal(state, 'boss_rush_deathless');
-            }
-            if (state.bossRush.elapsedSeconds < BOSS_RUSH_SPEED_THRESHOLD_SECONDS) {
-              unlockMasterySeal(state, 'boss_rush_speed');
-            }
+          unlockMasterySeal(state, 'boss_rush_clear');
+          if (state.bossRush.deaths === 0) {
+            unlockMasterySeal(state, 'boss_rush_deathless');
+          }
+          if (state.bossRush.elapsedSeconds < BOSS_RUSH_SPEED_THRESHOLD_SECONDS) {
+            unlockMasterySeal(state, 'boss_rush_speed');
           }
           state.bossRushModalOpen = true;
           state.soundQueue.push({ type: 'victory_chord', intensity: 1 });

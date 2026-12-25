@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowCursor } from './components/ArrowCursor';
 import { BossRushModal } from './components/BossRushModal';
+import { BugReportModal } from './components/BugReportModal';
 import { ControlsModal } from './components/ControlsModal';
 import { EncyclopediaModal, type EncyclopediaTab } from './components/EncyclopediaModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -123,6 +124,7 @@ function AppContent() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [touchEditorOpen, setTouchEditorOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [bugReportOpen, setBugReportOpen] = useState(false);
 
   const [ui, setUi] = useState<InterfaceSnapshot>(() => {
     const params =
@@ -229,7 +231,6 @@ function AppContent() {
         newRecord: false,
         launchedFromMenu: false,
         inTemple: false,
-        immortalUsed: false,
         bestSplitsMs: {},
         lastSplitDelta: null,
         order: [...BOSS_RUSH_ORDER],
@@ -253,8 +254,6 @@ function AppContent() {
       hasSaveData: initialNarrative.hasSaveData(),
       postGameUnlocked:
         initialNarrative.hasPostGameUnlocked() || params?.get('demo_postgame') === '1',
-      immortalMode: false,
-      immortalUsedInRun: initialNarrative.getImmortalUsedInRun(),
       unlockedAchievements: loadUnlockedAchievements(),
       achievementToast: null,
       gamepadActive: false,
@@ -372,7 +371,8 @@ function AppContent() {
       endingPreviewOpen ||
       controlsOpen ||
       touchEditorOpen ||
-      supportOpen;
+      supportOpen ||
+      bugReportOpen;
     const inGameOverlayOpen =
       Boolean(hud.memorialOverlay) || hud.journalOverlayOpen || hud.bossRushModalOpen;
     engineRef.current?.setIntroActive(active);
@@ -398,6 +398,7 @@ function AppContent() {
     controlsOpen,
     touchEditorOpen,
     supportOpen,
+    bugReportOpen,
     hud.screenState,
     hud.memorialOverlay,
     hud.journalOverlayOpen,
@@ -588,7 +589,6 @@ function AppContent() {
           isCJK={isCJK}
           completionTimeSeconds={hud.elapsedSeconds}
           deaths={hud.deaths}
-          immortalUsed={hud.immortalUsedInRun || hud.immortalMode}
           initialTime={demoTimeOffset}
           onEndingReachedComplete={() => engineRef.current?.markEndingCompleted()}
           onReturnToTitle={() => {
@@ -752,6 +752,7 @@ function AppContent() {
           onOpenRanking={() => handleOpenRanking()}
           onOpenControls={() => setControlsOpen(true)}
           onOpenSupport={() => setSupportOpen(true)}
+          onOpenBugReport={() => setBugReportOpen(true)}
         />
       )}
 
@@ -1302,6 +1303,18 @@ function AppContent() {
         />
       )}
 
+      {/* Anonymous Bug Report Modal */}
+      {bugReportOpen && (
+        <BugReportModal
+          t={t}
+          locale={locale}
+          isCJK={isCJK}
+          isMobile={device.isMobile}
+          touchControlsEnabled={touchControlsEnabled}
+          onClose={() => setBugReportOpen(false)}
+        />
+      )}
+
       {/* PAUSE MODAL (No language flags here — strictly restricted to main menu!) */}
       {hud.screenState === 'paused' && introMode === null && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#07090e]/76 px-4 py-3 [@media(max-height:460px)]:py-1.5">
@@ -1477,34 +1490,6 @@ function AppContent() {
                       }`}
                     >
                       {showTimerHud ? t.menu.toggleOn : t.menu.toggleOff}
-                    </span>
-                  </button>
-
-                  {/* Temporary testing toggle — will be removed in a future update */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={hud.immortalMode}
-                    data-testid="toggle-immortal-mode-btn"
-                    onClick={() => engineRef.current?.toggleImmortalMode()}
-                    className="w-full flex items-center justify-between gap-2 py-0.5 text-[11px] cursor-pointer group"
-                  >
-                    <span className="flex items-center gap-1 min-w-0">
-                      <span className="font-display tracking-[0.1em] uppercase text-[#dfd6c3] group-hover:text-[#ffe599] transition-colors truncate">
-                        {t.menu.immortalMode}
-                      </span>
-                      <span className="font-mono-hud text-[9px] tracking-[0.08em] uppercase text-[#a39476] shrink-0">
-                        ({t.menu.immortalTestTag})
-                      </span>
-                    </span>
-                    <span
-                      className={`font-mono-hud text-[10px] tracking-[0.1em] uppercase px-2 py-0.5 border shrink-0 ${
-                        hud.immortalMode
-                          ? 'border-[#e6c373]/85 bg-[#e6c373]/22 text-[#fff0ba]'
-                          : 'border-[#5a606c]/55 bg-[#121620] text-[#8d887e]'
-                      }`}
-                    >
-                      {hud.immortalMode ? t.menu.toggleOn : t.menu.toggleOff}
                     </span>
                   </button>
                 </div>

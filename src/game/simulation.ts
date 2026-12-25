@@ -303,7 +303,6 @@ export function createInitialGameState(
       newRecord: false,
       launchedFromMenu: false,
       inTemple: false,
-      immortalUsed: false,
       bestSplitsMs: { ...bossRushBestSplitsMs },
       lastSplitDelta: null,
     },
@@ -318,8 +317,6 @@ export function createInitialGameState(
       reappearTimer: 0,
       trail: [],
     },
-    immortalMode: false,
-    immortalUsedInRun: false,
     trainingDummyHitTimer: 0,
     trainingDummyHits: 0,
     bossFightShotsFired: 0,
@@ -737,7 +734,6 @@ export function enterBossRushTemple(
   state.bossRush.transitionTimer = 0;
   state.bossRush.pressureTimer = 2.25;
   state.bossRush.launchedFromMenu = launchedFromMenu;
-  state.bossRush.immortalUsed = false;
   state.bossRush.lastSplitDelta = null;
 
   state.guidingLight.active = false;
@@ -793,7 +789,6 @@ export function startBossRush(
   state.bossRush.transitionTimer = 0;
   state.bossRush.pressureTimer = 2.25;
   state.bossRush.launchedFromMenu = launchedFromMenu;
-  state.bossRush.immortalUsed = state.immortalMode;
   state.bossRush.lastSplitDelta = null;
   state.guidingLight.active = false;
   state.guidingLight.alpha = 0;
@@ -819,14 +814,6 @@ export function resetFullRun(state: GameState, world: WorldData): GameState {
 
 export function killPlayer(state: GameState, sourceBossId?: BossId): void {
   if (!state.player.alive) return;
-  if (state.immortalMode) {
-    // Temporary test mode: absorb lethal hit with a brief golden ward shimmer
-    if (state.player.invulnTimer <= 0) {
-      state.player.invulnTimer = 0.35;
-      spawnHitRing(state, state.player.x, state.player.y, 16, '#ffe599', 0.25, 1.3);
-    }
-    return;
-  }
   state.player.hp = 0;
   state.player.alive = false;
   state.player.animState = 'dead';
@@ -936,14 +923,6 @@ export function stepGameState(
   if (state.hitstopTimer > 0) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
     return;
-  }
-
-  if (state.immortalMode) {
-    if (state.bossRush.active) {
-      state.bossRush.immortalUsed = true;
-    } else if (!state.bossRush.inTemple && !state.bossRush.completed && state.rematchBossId === null) {
-      state.immortalUsedInRun = true;
-    }
   }
 
   if (state.bossRush.active) {
@@ -2131,7 +2110,6 @@ export function buildHudSnapshot(
       newRecord: state.bossRush.newRecord,
       launchedFromMenu: state.bossRush.launchedFromMenu,
       inTemple: state.bossRush.inTemple,
-      immortalUsed: state.bossRush.immortalUsed,
       bestSplitsMs: { ...state.bossRush.bestSplitsMs },
       lastSplitDelta: state.bossRush.lastSplitDelta
         ? {
@@ -2171,8 +2149,6 @@ export function buildHudSnapshot(
     worldDrainProgress: state.worldDrainProgress,
     hasSaveData,
     postGameUnlocked: postGameUnlocked || state.postGameUnlocked || state.endingCompleted,
-    immortalMode: state.immortalMode,
-    immortalUsedInRun: state.immortalUsedInRun,
     unlockedAchievements: [...state.unlockedAchievements],
     achievementToast: state.achievementToast
       ? {

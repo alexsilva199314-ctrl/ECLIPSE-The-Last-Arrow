@@ -26,6 +26,7 @@ interface MainMenuProps {
   onOpenRanking: () => void;
   onOpenControls: () => void;
   onOpenSupport: () => void;
+  onOpenBugReport: () => void;
 }
 
 interface MenuMote {
@@ -60,6 +61,7 @@ export function MainMenu({
   onOpenRanking,
   onOpenControls,
   onOpenSupport,
+  onOpenBugReport,
 }: MainMenuProps) {
   const isMobilePortrait = isMobile && isPortrait;
   const isMobileLandscape = isMobile && !isPortrait;
@@ -643,37 +645,52 @@ export function MainMenu({
         </div>
       </main>
 
-      {/* BOTTOM CONTROLS BAR + BOTTOM-RIGHT CREATOR CREDIT */}
+      {/* BOTTOM CONTROLS BAR + BOTTOM-RIGHT ACTIONS & CREATOR CREDIT */}
       <footer
-        className={`relative z-20 w-full pb-safe flex flex-col sm:flex-row items-center justify-center gap-1 ${
+        className={`relative z-20 w-full pb-safe flex flex-col sm:flex-row items-center sm:justify-between gap-2 sm:gap-4 ${
           isMobilePortrait
-            ? 'px-4 pb-2.5 pt-1'
+            ? 'px-3.5 pb-2.5 pt-1'
             : isMobileLandscape
-              ? 'px-5 pb-1.5 pt-0.5'
-              : 'px-6 pb-5 pt-2'
+              ? 'px-4 pb-1.5 pt-0.5'
+              : 'px-6 pb-4 pt-2'
         }`}
       >
         <p
           key={`hint-${locale}-${isMobile || touchControlsEnabled ? 'm' : 'd'}`}
           data-testid="menu-controls-hint"
-          className={`animate-locale-swap text-[#cfc7b5]/88 text-shadow-eclipse text-center ${
+          className={`animate-locale-swap text-[#cfc7b5]/88 text-shadow-eclipse ${
             isMobile
-              ? 'text-[10px] tracking-[0.06em] leading-snug max-w-[330px] sm:max-w-lg'
-              : 'text-[11px] sm:text-[12px] tracking-[0.1em] max-w-4xl sm:px-48'
+              ? 'text-[10px] tracking-[0.06em] leading-snug text-center sm:text-left max-w-[330px] sm:max-w-md'
+              : 'text-[11px] sm:text-[12px] tracking-[0.08em] text-center sm:text-left'
           }`}
         >
           {isMobile || touchControlsEnabled ? t.controls.mobileHint : t.controls.hint}
         </p>
 
-        <div
-          className={`flex items-center gap-2.5 whitespace-nowrap ${
-            isMobilePortrait
-              ? 'self-end'
-              : isMobileLandscape
-                ? 'sm:absolute sm:right-5 sm:bottom-1.5'
-                : 'sm:absolute sm:right-6 sm:bottom-4'
-          }`}
-        >
+        <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="main-menu-bug-report-button"
+            onClick={onOpenBugReport}
+            className={`inline-flex items-center gap-1.5 border border-[#d6c39c]/38 bg-[#0c1018]/84 text-[#ded5c3] hover:border-[#e6c373]/85 hover:bg-[#e6c373]/14 hover:text-[#fff4d4] transition-colors cursor-pointer whitespace-nowrap ${
+              isMobile ? 'px-2.5 py-1 text-[10px] tracking-[0.1em]' : 'px-3 py-1.5 text-[11px] tracking-[0.12em]'
+            } font-display uppercase`}
+          >
+            <svg
+              viewBox="0 0 20 20"
+              className="w-3.5 h-3.5 text-[#d9936a] shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              aria-hidden="true"
+            >
+              <path d="M7.5 6.5a2.5 2.5 0 0 1 5 0" />
+              <rect x="6.5" y="6.5" width="7" height="8" rx="3.5" />
+              <path d="M4 9h2.5M13.5 9H16M3.5 12.5h3M13.5 12.5h3M5 6.2l1.8 1.2M15 6.2l-1.8 1.2" />
+            </svg>
+            <span>{t.bugReport.menuButton}</span>
+          </button>
+
           <button
             type="button"
             data-testid="main-menu-support-button"

@@ -78,8 +78,6 @@ export interface Translations {
     ranking: string;
     options: string;
     touchControls: string;
-    immortalMode: string;
-    immortalTestTag: string;
     toggleOn: string;
     toggleOff: string;
     showTimerHud: string;
@@ -143,7 +141,6 @@ export interface Translations {
     registerBossRushTitle: string;
     viewBossRushRanking: string;
     anonymousNote: string;
-    immortalBlockedNotice: string;
   };
   intro: {
     lines: [string, string, string, string, string, string];
@@ -346,6 +343,37 @@ export interface Translations {
     copyPixBrCode: string;
     copied: string;
     thankYouNote: string;
+  };
+  bugReport: {
+    menuButton: string;
+    title: string;
+    subtitle: string;
+    anonymousBadge: string;
+    categoryLabel: string;
+    categories: {
+      gameplay: string;
+      controls: string;
+      visual: string;
+      audio: string;
+      ranking: string;
+      other: string;
+    };
+    locationLabel: string;
+    locationPlaceholder: string;
+    descriptionLabel: string;
+    descriptionPlaceholder: string;
+    contextLabel: string;
+    submitButton: string;
+    submitting: string;
+    successTitle: string;
+    successBody: string;
+    sendAnother: string;
+    errorTooShort: string;
+    errorRateLimited: string;
+    errorFallback: string;
+    openEmailButton: string;
+    copyReportButton: string;
+    copied: string;
   };
   languages: Record<Locale, string>;
 }
