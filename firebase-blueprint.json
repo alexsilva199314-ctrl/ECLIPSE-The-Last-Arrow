@@ -2,7 +2,7 @@
   "entities": {
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "A public completion-time ranking record submitted by a player after finishing ECLIPSE - The Last Arrow.",
+      "description": "An anonymous public completion-time ranking record submitted by a player after finishing ECLIPSE - The Last Arrow. Stores only player display name, country code, run stats, and server timestamp.",
       "type": "object",
       "properties": {
         "playerName": {
@@ -26,13 +26,6 @@
           "type": "number",
           "description": "Total player deaths accumulated during the completed run (>= 0)."
         },
-        "userId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the authenticated player who submitted the record."
-        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -44,13 +37,12 @@
         "countryCode",
         "completionTimeSeconds",
         "deaths",
-        "userId",
         "createdAt"
       ]
     },
     "BossRushLeaderboardEntry": {
       "title": "BossRushLeaderboardEntry",
-      "description": "A public Boss Rush completion record with individual per-boss defeat times (ms) and total time (ms).",
+      "description": "An anonymous public Boss Rush completion record with individual per-boss defeat times (ms) and total time (ms). Stores only player display name, country code, run stats, and server timestamp.",
       "type": "object",
       "properties": {
         "playerName": {
@@ -78,13 +70,6 @@
           "type": "number",
           "description": "Total player deaths accumulated during the Boss Rush run (>= 0)."
         },
-        "userId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the authenticated player who submitted the Boss Rush record."
-        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -97,7 +82,6 @@
         "totalTimeMs",
         "bossTimesMs",
         "deaths",
-        "userId",
         "createdAt"
       ]
     }
@@ -107,13 +91,13 @@
       "schema": {
         "$ref": "#/entities/LeaderboardEntry"
       },
-      "description": "Public global completion-time leaderboard entries sorted by fastest completion time."
+      "description": "Anonymous public global completion-time leaderboard entries sorted by fastest completion time."
     },
     "/boss_rush_leaderboard/{entryId}": {
       "schema": {
         "$ref": "#/entities/BossRushLeaderboardEntry"
       },
-      "description": "Public global Boss Rush leaderboard entries storing individual per-boss defeat times and total completion time."
+      "description": "Anonymous public global Boss Rush leaderboard entries storing individual per-boss defeat times and total completion time."
     }
   }
 }

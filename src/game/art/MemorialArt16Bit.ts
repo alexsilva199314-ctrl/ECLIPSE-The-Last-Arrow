@@ -434,9 +434,44 @@ export function drawElementMonument16(
       px(ctx, cx - 3, ty - 1, 6, 3, '#2b2e36');
       px(ctx, cx - 1, ty, 2, 1, '#3d414d');
     } else {
-      // Unlit waiting socket
-      px(ctx, cx - 2, ty, 4, 1, '#262a38');
+      // Unlit waiting socket (subtle elemental ember pulse for the next guardian on this path)
+      const isNext = i === litTiers;
+      px(ctx, cx - 2, ty, 4, 1, isNext ? p.glow : '#262a38');
+      if (isNext) {
+        ctx.save();
+        ctx.globalAlpha = 0.35 + Math.sin(time * 3.4 + i) * 0.25;
+        px(ctx, cx - 3, ty - 1, 6, 3, p.glow);
+        ctx.restore();
+      }
     }
+  }
+
+  // Subtle diegetic cardinal guidance for unfinished elemental paths (extinguishes once all 3 bosses fall)
+  if (!extinguished && litTiers < 3) {
+    const dirX = element === 'nature' ? -1 : element === 'water' ? 1 : 0;
+    const dirY = element === 'earth' ? -1 : element === 'fire' ? 1 : 0;
+    const beaconPulse = 0.45 + Math.sin(time * 2.8 + cx * 0.05) * 0.35;
+
+    // Gentle crown beacon halo
+    ctx.save();
+    const crownGrad = ctx.createRadialGradient(cx, cy - 40, 1, cx, cy - 40, 12);
+    crownGrad.addColorStop(0, `rgba(${p.rgb}, ${(0.42 * beaconPulse).toFixed(3)})`);
+    crownGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = crownGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 40, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2 subtle drifting directional motes beckoning toward the unfinished elemental path
+    for (let m = 0; m < 2; m++) {
+      const cycle = (time * 0.55 + m * 0.5) % 1;
+      const mx = Math.round(cx + dirX * (4 + cycle * 15) + Math.sin(time * 2.4 + m * 3.1) * (dirY !== 0 ? 2 : 0.8));
+      const my = Math.round(cy - 38 + dirY * (3 + cycle * 12) - (dirY === 0 ? cycle * 6 : 0));
+      const mAlpha = Math.sin(cycle * Math.PI) * 0.72;
+      ctx.globalAlpha = mAlpha;
+      px(ctx, mx, my, 2, 2, m === 0 ? p.core : p.glow);
+    }
+    ctx.restore();
   }
 }
 

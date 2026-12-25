@@ -16,14 +16,6 @@ service cloud.firestore {
       return request.resource.data;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidBossSplitMs(val) {
       return val is int && val >= 100 && val <= 36000000;
     }
@@ -72,14 +64,13 @@ service cloud.firestore {
         && isValidBossSplitMs(splits.furnace);
     }
 
-    // Pillar 2: Standalone Validation Blueprint matching firebase-blueprint.json verbatim
+    // Standalone Validation Blueprint matching firebase-blueprint.json verbatim (anonymous — no userId / PII)
     function isValidLeaderboardEntry(data) {
       return data.keys().hasAll([
           'playerName',
           'countryCode',
           'completionTimeSeconds',
           'deaths',
-          'userId',
           'createdAt'
         ])
         && data.keys().hasOnly([
@@ -87,7 +78,6 @@ service cloud.firestore {
           'countryCode',
           'completionTimeSeconds',
           'deaths',
-          'userId',
           'createdAt'
         ])
         && data.playerName is string
@@ -102,9 +92,6 @@ service cloud.firestore {
         && data.deaths is int
         && data.deaths >= 0
         && data.deaths <= 99999
-        && data.userId is string
-        && isValidId(data.userId)
-        && data.userId == request.auth.uid
         && data.createdAt is timestamp
         && data.createdAt == request.time;
     }
@@ -116,7 +103,6 @@ service cloud.firestore {
           'totalTimeMs',
           'bossTimesMs',
           'deaths',
-          'userId',
           'createdAt'
         ])
         && data.keys().hasOnly([
@@ -125,7 +111,6 @@ service cloud.firestore {
           'totalTimeMs',
           'bossTimesMs',
           'deaths',
-          'userId',
           'createdAt'
         ])
         && data.playerName is string
@@ -141,29 +126,24 @@ service cloud.firestore {
         && data.deaths is int
         && data.deaths >= 0
         && data.deaths <= 99999
-        && data.userId is string
-        && isValidId(data.userId)
-        && data.userId == request.auth.uid
         && data.createdAt is timestamp
         && data.createdAt == request.time;
     }
 
-    // Public global completion-time leaderboard (no PII stored; immutable once created)
+    // Anonymous public global completion-time leaderboard (no login, no PII; immutable once created)
     match /leaderboard/{entryId} {
       allow get: if isValidId(entryId);
       allow list: if resource.data.completionTimeSeconds >= 1;
-      allow create: if isVerifiedUser()
-        && isValidId(entryId)
+      allow create: if isValidId(entryId)
         && isValidLeaderboardEntry(incoming());
       allow update, delete: if false;
     }
 
-    // Public global Boss Rush leaderboard with per-boss split times and total time (no PII; immutable)
+    // Anonymous public global Boss Rush leaderboard (no login, no PII; immutable once created)
     match /boss_rush_leaderboard/{entryId} {
       allow get: if isValidId(entryId);
       allow list: if resource.data.totalTimeMs >= 1000;
-      allow create: if isVerifiedUser()
-        && isValidId(entryId)
+      allow create: if isValidId(entryId)
         && isValidBossRushEntry(incoming());
       allow update, delete: if false;
     }

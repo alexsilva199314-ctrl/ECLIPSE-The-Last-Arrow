@@ -1,10 +1,8 @@
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useRef, useState } from 'react';
 import endingCatastropheTruthUrl from '../assets/images/ending_catastrophe_truth_1798036523191.jpg';
 import endingDeadWorldUrl from '../assets/images/ending_dead_world_1798036522818.jpg';
 import endingLastKingFinaleUrl from '../assets/images/ending_last_king_finale_1798114641585.jpg';
 import endingThroneKingUrl from '../assets/images/ending_throne_king_1798036521844.jpg';
-import { auth } from '../firebase';
 import {
   CinematicCameraController,
   clamp01,
@@ -33,10 +31,14 @@ interface FinalEndingOverlayProps {
   isCJK: boolean;
   completionTimeSeconds: number;
   deaths: number;
+  immortalUsed?: boolean;
   onEndingReachedComplete: () => void;
   onReturnToTitle: () => void;
   onNewJourney: () => void;
   onOpenRanking: (highlightEntryId?: string) => void;
+  /** Replay mode triggered from the Encyclopedia (hides ranking form & returns cleanly to archive) */
+  replayMode?: boolean;
+  onCloseReplay?: () => void;
   /** Optional starting timestamp (seconds) for deterministic testing/inspection */
   initialTime?: number;
 }
@@ -65,22 +67,22 @@ export function FinalEndingOverlay({
   isCJK,
   completionTimeSeconds,
   deaths,
+  immortalUsed = false,
   onEndingReachedComplete,
   onReturnToTitle,
   onNewJourney,
   onOpenRanking,
+  replayMode = false,
+  onCloseReplay,
   initialTime = 0,
 }: FinalEndingOverlayProps) {
   const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cameraRef = useRef(new CinematicCameraController());
   const seqRef = useRef(new FinalEndingSequence());
   const completeCbRef = useRef(onEndingReachedComplete);
-  completeCbRef.current = onEndingReachedComplete;
+  completeCbRef.current = replayMode ? () => {} : onEndingReachedComplete;
 
-  const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
-  const [playerName, setPlayerName] = useState<string>(() =>
-    (auth.currentUser?.displayName ?? '').trim().slice(0, PLAYER_NAME_MAX_LENGTH)
-  );
+  const [playerName, setPlayerName] = useState<string>('');
   const [countryCode, setCountryCode] = useState<string>(() => getDefaultCountryForLocale(locale));
   const [submitting, setSubmitting] = useState(false);
   const [submittedEntryId, setSubmittedEntryId] = useState<string | null>(null);
@@ -91,21 +93,9 @@ export function FinalEndingOverlay({
 
   const recordedSeconds = Math.max(1, Math.round(completionTimeSeconds));
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setAuthUser(user);
-      if (user?.displayName) {
-        setPlayerName((prev) =>
-          prev.trim().length > 0 ? prev : user.displayName!.trim().slice(0, PLAYER_NAME_MAX_LENGTH)
-        );
-      }
-    });
-    return unsub;
-  }, []);
-
   const handleRankingSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting || submittedEntryId) return;
+    if (immortalUsed || submitting || submittedEntryId) return;
 
     const check = sanitizeRankingInput({
       playerName,
@@ -128,17 +118,8 @@ export function FinalEndingOverlay({
         deaths,
       });
       setSubmittedEntryId(saved.id);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (
-        msg.includes('popup-closed-by-user') ||
-        msg.includes('cancelled-popup-request') ||
-        msg.includes('auth_required')
-      ) {
-        setSubmitError(t.ranking.authCancelledError);
-      } else {
-        setSubmitError(t.ranking.submitError);
-      }
+    } catch {
+      setSubmitError(t.ranking.submitError);
     } finally {
       setSubmitting(false);
     }
@@ -254,18 +235,26 @@ export function FinalEndingOverlay({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
         return;
       }
+      if (document.querySelector('[data-testid="ranking-modal"]')) {
+        return;
+      }
       if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') {
         if (snapshot.canSkipToFinale) {
           e.preventDefault();
+          e.stopPropagation();
           cameraRef.current.setTime(ENDING_COMPLETE_TIME);
           const next = seqRef.current.skipToFinale(() => completeCbRef.current());
           setSnapshot(next);
+        } else if (replayMode && e.code === 'Escape' && onCloseReplay) {
+          e.preventDefault();
+          e.stopPropagation();
+          onCloseReplay();
         }
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [snapshot.canSkipToFinale]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [snapshot.canSkipToFinale, replayMode, onCloseReplay]);
 
   const elapsed = snapshot.elapsed;
 
@@ -518,10 +507,38 @@ export function FinalEndingOverlay({
               {t.ending.finalPhrase}
             </p>
 
-            {snapshot.actionsVisible && (
+            {snapshot.actionsVisible && replayMode && (
+              <div className="pointer-events-auto flex items-center justify-center pt-2">
+                <button
+                  type="button"
+                  data-testid="ending-replay-close"
+                  onClick={() => (onCloseReplay ? onCloseReplay() : onReturnToTitle())}
+                  className="px-6 py-2.5 font-display text-xs tracking-[0.2em] uppercase border border-[#e6c373]/80 bg-[#0b0e14]/90 text-[#fff3cf] hover:bg-[#e6c373]/22 transition-colors cursor-pointer"
+                >
+                  {t.encyclopedia.returnToEncyclopedia}
+                </button>
+              </div>
+            )}
+
+            {snapshot.actionsVisible && !replayMode && (
               <>
-                {/* COMPLETION-TIME RANKING REGISTRATION CARD (collapsible on short landscape phones) */}
-                {!registerOpen && !submittedEntryId ? (
+                {immortalUsed ? (
+                  <div
+                    data-testid="ending-ranking-immortal-blocked"
+                    className="pointer-events-auto w-full border border-[#d6c39c]/32 bg-[#090d16]/90 px-4 sm:px-5 py-3.5 text-center space-y-2.5 shadow-[0_18px_46px_rgba(0,0,0,0.82)]"
+                  >
+                    <p className="text-xs text-[#e6c373] leading-relaxed">
+                      {t.ranking.immortalBlockedNotice}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onOpenRanking()}
+                      className="px-4 py-2 font-display text-[11px] tracking-[0.16em] uppercase border border-[#d6c39c]/38 bg-[#101521] text-[#dfd6c3] hover:border-[#e6c373]/75 hover:text-[#fff2cc] transition-colors cursor-pointer"
+                    >
+                      {t.ranking.viewRanking}
+                    </button>
+                  </div>
+                ) : !registerOpen && !submittedEntryId ? (
                   <div
                     data-testid="ending-ranking-collapsed"
                     className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5"
@@ -583,6 +600,9 @@ export function FinalEndingOverlay({
                     </div>
                   ) : (
                     <form onSubmit={handleRankingSubmit} className="flex flex-col gap-3">
+                      <p className="text-[11px] text-[#a89f8d] leading-snug">
+                        {t.ranking.anonymousNote}
+                      </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <label className="flex flex-col gap-1">
                           <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a89f8d]">
@@ -632,11 +652,7 @@ export function FinalEndingOverlay({
                           disabled={submitting}
                           className="flex-1 py-2.5 px-4 font-display text-xs tracking-[0.18em] uppercase border border-[#e6c373]/85 bg-gradient-to-r from-[#e6c373]/22 to-[#161c2a] text-[#fff4d6] hover:border-[#fff0c2] hover:bg-[#e6c373]/30 disabled:opacity-60 transition-colors cursor-pointer"
                         >
-                          {submitting
-                            ? t.ranking.submitting
-                            : authUser
-                              ? t.ranking.submitButton
-                              : t.ranking.signInAndSubmit}
+                          {submitting ? t.ranking.submitting : t.ranking.submitButton}
                         </button>
                         <button
                           type="button"

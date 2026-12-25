@@ -2,6 +2,10 @@ import { angleLerp, clamp, dist, normalize } from './math';
 import { BossDifficultyManager } from './progression/BossDifficultyManager';
 import { BossUnlockManager } from './progression/BossUnlockManager';
 import { ALL_BOSS_IDS } from './progression/ElementalProgressionManager';
+import {
+  BOSS_RUSH_SPEED_THRESHOLD_SECONDS,
+  type AchievementId,
+} from './progression/MasterySeals';
 import type { BossEntity, BossId, GameState, Hazard } from './types';
 import {
   resolveBossWeakPointWorld,
@@ -102,7 +106,7 @@ export function createBosses(): Record<BossId, BossEntity> {
     // FIRE
     colossus: makeBaseBoss('colossus', ARENAS.colossus.center.x, ARENAS.colossus.center.y + 34, -Math.PI / 2, 1, 25, 1.7),
     oracle: makeBaseBoss('oracle', ARENAS.oracle.center.x, ARENAS.oracle.center.y + 30, -Math.PI / 2, 1, 22, 1.65),
-    furnace: makeBaseBoss('furnace', ARENAS.furnace.center.x, ARENAS.furnace.center.y - 16, -Math.PI / 2, 1, 30, 1.9),
+    furnace: makeBaseBoss('furnace', ARENAS.furnace.center.x, ARENAS.furnace.center.y - 36, -Math.PI / 2, 1, 30, 1.9),
   };
 }
 
@@ -116,6 +120,21 @@ function addHazard(
   skipBossRushBonus = false
 ): void {
   const inRush = state.bossRush.active && !skipBossRushBonus;
+  const maxActiveHazards = state.bossRush.active ? 18 : 18;
+  const isSignatureMechanic = partial.kind === 'flood_surge' || partial.kind === 'tide_ring';
+
+  // Hard cap active hazards so multi-volley Tier 3 fights & Boss Rush remain intense yet always readable
+  if (state.hazards.length >= maxActiveHazards) {
+    const cullIdx = state.hazards.findIndex(
+      (h) => h.kind !== 'flood_surge' && h.kind !== 'tide_ring' && h.phase === 'active'
+    );
+    if (cullIdx >= 0) {
+      state.hazards.splice(cullIdx, 1);
+    } else if (!isSignatureMechanic) {
+      return;
+    }
+  }
+
   const isProjectile =
     partial.kind === 'rock' ||
     partial.kind === 'spirit_orb' ||
@@ -149,13 +168,13 @@ function addHazard(
     seed: (state.nextHazardId * 2654435761) >>> 0,
   });
 
-  if (!inRush || state.hazards.length >= 22) return;
+  if (!inRush || state.hazards.length >= maxActiveHazards - 2) return;
 
   // Boss Rush Skill Amplification: projectiles fire in crisp 3-way fans, ground AoEs spawn staggered flank bursts
   if (isProjectile && (Math.abs(baseVx) > 1 || Math.abs(baseVy) > 1)) {
     const spreadAngles = [-0.26, 0.26];
     for (const delta of spreadAngles) {
-      if (state.hazards.length >= 24) break;
+      if (state.hazards.length >= maxActiveHazards) break;
       const c = Math.cos(delta);
       const s = Math.sin(delta);
       const rvx = baseVx * c - baseVy * s;
@@ -169,7 +188,7 @@ function addHazard(
         seed: (state.nextHazardId * 2654435761) >>> 0,
       });
     }
-  } else if (isGroundBurst && state.activeBossId) {
+  } else if (isGroundBurst && state.activeBossId && state.hazards.length < maxActiveHazards) {
     const arena = ARENAS[state.activeBossId];
     const dir = normalize(state.player.x - partial.x, state.player.y - partial.y);
     const angle = dir.x === 0 && dir.y === 0 ? state.time * 1.9 : Math.atan2(dir.y, dir.x) + 0.55;
@@ -396,6 +415,14 @@ export function getSafeMemorialPosition(boss: BossEntity): { x: number; y: numbe
   return { x: boss.x, y: boss.y };
 }
 
+export function unlockMasterySeal(state: GameState, id: AchievementId): boolean {
+  if (state.unlockedAchievements.includes(id)) return false;
+  state.unlockedAchievements.push(id);
+  state.achievementToast = { id, timer: 3.6 };
+  state.soundQueue.push({ type: 'seal_ignite', intensity: 0.75 });
+  return true;
+}
+
 export function triggerBossHit(
   state: GameState,
   boss: BossEntity,
@@ -405,6 +432,7 @@ export function triggerBossHit(
 ): 'killed' | 'phase_break' {
   const weakSpec = WEAK_POINT_SPECS[boss.id];
   boss.sealsRemaining = Math.max(0, boss.sealsRemaining - 1);
+  state.bossFightShotsHit += 1;
   boss.hitFlash = isRecallHit ? 0.36 : 0.28;
   boss.armorDeflectFlash = 0;
   boss.squashX = isRecallHit ? 1.36 : 1.28;
@@ -418,6 +446,10 @@ export function triggerBossHit(
     intensity: 1,
   });
 
+  if (isRecallHit && !state.immortalMode) {
+    unlockMasterySeal(state, 'recall_master');
+  }
+
   spawnParticleBurst(state, hitX, hitY, isRecallHit ? 46 : 30, '#fff1b8', 50, isRecallHit ? 210 : 175, 0.85, 2, true);
   spawnParticleBurst(state, hitX, hitY, isRecallHit ? 30 : 22, weakSpec.impactColor, 34, 145, 0.7, 2, true);
   if (isRecallHit) {
@@ -425,11 +457,32 @@ export function triggerBossHit(
   }
 
   if (boss.sealsRemaining <= 0) {
+    if (
+      !state.immortalMode &&
+      state.bossFightShotsFired > 0 &&
+      state.bossFightShotsFired === state.bossFightShotsHit
+    ) {
+      unlockMasterySeal(state, 'sharpshooter');
+    }
     if (state.bossRush.active) {
-      state.bossRush.bossSplitsMs[boss.id] = Math.max(
-        100,
-        Math.round(state.bossRush.stageElapsedSeconds * 1000)
-      );
+      const splitMs = Math.max(100, Math.round(state.bossRush.stageElapsedSeconds * 1000));
+      state.bossRush.bossSplitsMs[boss.id] = splitMs;
+      const prevBest = state.bossRush.bestSplitsMs[boss.id];
+      const deltaMs = prevBest !== undefined ? splitMs - prevBest : null;
+      const isBest =
+        !state.bossRush.immortalUsed &&
+        !state.immortalMode &&
+        (prevBest === undefined || splitMs < prevBest);
+      if (isBest) {
+        state.bossRush.bestSplitsMs[boss.id] = splitMs;
+      }
+      state.bossRush.lastSplitDelta = {
+        bossId: boss.id,
+        splitMs,
+        deltaMs,
+        isBest,
+        timer: 2.8,
+      };
     }
     boss.dying = true;
     boss.deathTimer = 2.05;
@@ -533,12 +586,22 @@ export function stepBossAI(state: GameState, boss: BossEntity, dt: number): void
           state.bossRush.active = false;
           state.bossRush.completed = true;
           state.bossRush.transitionTimer = 0;
+          const cleanBossRush = !state.bossRush.immortalUsed && !state.immortalMode;
           const prevBest = state.bossRush.bestTimeSeconds;
-          if (prevBest === null || state.bossRush.elapsedSeconds < prevBest) {
+          if (cleanBossRush && (prevBest === null || state.bossRush.elapsedSeconds < prevBest)) {
             state.bossRush.bestTimeSeconds = state.bossRush.elapsedSeconds;
             state.bossRush.newRecord = true;
           } else {
             state.bossRush.newRecord = false;
+          }
+          if (cleanBossRush) {
+            unlockMasterySeal(state, 'boss_rush_clear');
+            if (state.bossRush.deaths === 0) {
+              unlockMasterySeal(state, 'boss_rush_deathless');
+            }
+            if (state.bossRush.elapsedSeconds < BOSS_RUSH_SPEED_THRESHOLD_SECONDS) {
+              unlockMasterySeal(state, 'boss_rush_speed');
+            }
           }
           state.bossRushModalOpen = true;
           state.soundQueue.push({ type: 'victory_chord', intensity: 1 });
@@ -654,20 +717,21 @@ export function stepBossAI(state: GameState, boss: BossEntity, dt: number): void
   }
 
   const inBossRush = state.bossRush.active;
-  // Awakened Boss Rush scaling: tighter vulnerability windows (1.48x faster close),
+  // Awakened Boss Rush scaling: tighter vulnerability windows (1.48x Tier 1-2, 1.36x Tier 3 for readable mastery),
   // aggressive cooldowns (1.55x), snappier attack flow (1.18x), and periodic elemental pressure
+  const vulnSpeedup = boss.tier === 3 ? 1.36 : 1.48;
   const aiDt = !inBossRush
     ? dt
     : boss.weakExposed
-      ? dt * 1.48
+      ? dt * vulnSpeedup
       : boss.state === 'idle'
         ? dt * 1.55
         : dt * 1.18;
 
   if (inBossRush) {
     state.bossRush.pressureTimer -= dt;
-    if (state.bossRush.pressureTimer <= 0 && state.hazards.length < 18) {
-      state.bossRush.pressureTimer = 2.05;
+    if (state.bossRush.pressureTimer <= 0 && state.hazards.length < 15) {
+      state.bossRush.pressureTimer = 2.25;
       spawnBossRushPressureSkill(state, boss);
     }
   }
@@ -741,8 +805,9 @@ function stepGuardian(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.cooldownTimer <= 0) {
       const cycle = boss.attackIndex++ % 3;
       if (cycle === 0) {
+        const slamWindup = state.bossRush.active ? 0.68 : 0.84;
         boss.state = 'slam_windup';
-        boss.stateTimer = 0.7;
+        boss.stateTimer = slamWindup;
         boss.targetX = clamp(px, arena.bounds.x + 60, arena.bounds.x + arena.bounds.w - 60);
         boss.targetY = clamp(py, arena.bounds.y + 64, arena.bounds.y + arena.bounds.h - 40);
         boss.facing = px < boss.x ? -1 : 1;
@@ -757,8 +822,8 @@ function stepGuardian(state: GameState, boss: BossEntity, dt: number): void {
           innerRadius: 0,
           angle: 0,
           arcSpread: Math.PI * 2,
-          telegraphTimer: 0.7,
-          telegraphDuration: 0.7,
+          telegraphTimer: slamWindup,
+          telegraphDuration: slamWindup,
           activeTimer: 0,
           activeDuration: 0.35,
           phase: 'telegraph',
@@ -957,7 +1022,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
             telegraphTimer: 0.65 + i * 0.1,
             telegraphDuration: 0.65 + i * 0.1,
             activeTimer: 0,
-            activeDuration: 2.8,
+            activeDuration: 2.0,
             phase: 'telegraph',
             color: '#c49652',
             secondaryColor: '#5c524a',
@@ -967,7 +1032,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
       } else if (cycle === 1) {
         // Twin seismic limb slams with clear ground impact telegraphs
         boss.state = 'dual_slam_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.78 / tempo);
         boss.targetX = clamp(px, arena.bounds.x + 70, arena.bounds.x + arena.bounds.w - 70);
         boss.targetY = clamp(py, arena.bounds.y + 64, arena.bounds.y + arena.bounds.h - 44);
         for (const ox of [-36, 36]) {
@@ -978,14 +1043,14 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
             vx: 0,
             vy: 0,
             radius: 8,
-            maxRadius: 34,
+            maxRadius: 30,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
             telegraphTimer: boss.stateTimer,
             telegraphDuration: boss.stateTimer,
             activeTimer: 0,
-            activeDuration: 0.3,
+            activeDuration: 0.28,
             phase: 'telegraph',
             color: '#e0ad48',
             secondaryColor: '#fff1bf',
@@ -1004,7 +1069,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
       state.soundQueue.push({ type: 'boss_slam', intensity: 0.85 });
       state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.45);
       boss.state = 'recover';
-      boss.stateTimer = 1.65;
+      boss.stateTimer = 1.75;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'dual_slam_windup') {
@@ -1030,10 +1095,10 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
         innerRadius: 6,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0.16,
-        telegraphDuration: 0.16,
+        telegraphTimer: 0.34,
+        telegraphDuration: 0.34,
         activeTimer: 0,
-        activeDuration: 1.35,
+        activeDuration: 1.38,
         phase: 'telegraph',
         color: '#e0ad48',
         secondaryColor: '#fff1bf',
@@ -1091,7 +1156,7 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
   const py = state.player.y;
   const arena = ARENAS.worldroot;
   const tempo = BossDifficultyManager.getPhaseTempoMultiplier('worldroot', boss.phase);
-  const recoverTime = boss.phase >= 3 ? 1.14 : boss.phase === 2 ? 1.22 : 1.3;
+  const recoverTime = boss.phase >= 3 ? 1.28 : boss.phase === 2 ? 1.38 : 1.48;
   const requiredChain = boss.phase >= 3 ? 2 : 1;
 
   if (boss.state === 'idle') {
@@ -1116,11 +1181,11 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
       if (cycle === 0) {
         // Dual converging seismic fault ruptures + cross-flank pincer in Phase 2+
         boss.state = 'rupture_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / tempo);
-        const spikes = 5 + boss.phase * 2;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.64 / tempo);
+        const spikes = 4 + boss.phase;
         const baseA = Math.atan2(py - boss.y, px - boss.x);
         for (let i = 0; i < spikes; i++) {
-          const distR = 52 + i * 28;
+          const distR = 54 + i * 32;
           const a = baseA + (i % 2 === 0 ? 0 : i % 4 === 1 ? 0.34 : -0.34);
           addHazard(state, {
             kind: 'root_spike',
@@ -1128,15 +1193,15 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
             y: clamp(boss.y + Math.sin(a) * distR, arena.bounds.y + 42, arena.bounds.y + arena.bounds.h - 36),
             vx: 0,
             vy: 0,
-            radius: 21,
-            maxRadius: 24,
+            radius: 20,
+            maxRadius: 23,
             innerRadius: 0,
             angle: a,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.46 + i * 0.07,
-            telegraphDuration: 0.46 + i * 0.07,
+            telegraphTimer: 0.5 + i * 0.08,
+            telegraphDuration: 0.5 + i * 0.08,
             activeTimer: 0,
-            activeDuration: 0.68,
+            activeDuration: 0.62,
             phase: 'telegraph',
             color: '#e6c373',
             secondaryColor: '#5c4b37',
@@ -1148,19 +1213,19 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
           for (const side of [-1, 1]) {
             addHazard(state, {
               kind: 'root_spike',
-              x: clamp(px + Math.cos(perp) * 64 * side, arena.bounds.x + 44, arena.bounds.x + arena.bounds.w - 44),
-              y: clamp(py + Math.sin(perp) * 64 * side, arena.bounds.y + 44, arena.bounds.y + arena.bounds.h - 40),
+              x: clamp(px + Math.cos(perp) * 68 * side, arena.bounds.x + 44, arena.bounds.x + arena.bounds.w - 44),
+              y: clamp(py + Math.sin(perp) * 68 * side, arena.bounds.y + 44, arena.bounds.y + arena.bounds.h - 40),
               vx: 0,
               vy: 0,
-              radius: 22,
-              maxRadius: 25,
+              radius: 20,
+              maxRadius: 23,
               innerRadius: 0,
               angle: perp,
               arcSpread: Math.PI * 2,
-              telegraphTimer: 0.62,
-              telegraphDuration: 0.62,
+              telegraphTimer: 0.66,
+              telegraphDuration: 0.66,
               activeTimer: 0,
-              activeDuration: 0.72,
+              activeDuration: 0.64,
               phase: 'telegraph',
               color: '#f0ca68',
               secondaryColor: '#5c4b37',
@@ -1170,26 +1235,26 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
       } else if (cycle === 1) {
         // Collapsing monolith ring + ground shockwaves (always clear of boss weak point)
         boss.state = 'collapse_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.68 / tempo);
-        const count = boss.phase >= 3 ? 6 : 5;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.7 / tempo);
+        const count = boss.phase >= 3 ? 4 : 3;
         for (let i = 0; i < count; i++) {
           const ringAngle = (i / count) * Math.PI * 2 + boss.animTime * 0.6;
           let sx = clamp(
-            px + Math.cos(ringAngle) * (i === 0 ? 18 : 88),
+            px + Math.cos(ringAngle) * (i === 0 ? 22 : 92),
             arena.bounds.x + 56,
             arena.bounds.x + arena.bounds.w - 56
           );
           let sy = clamp(
-            py + Math.sin(ringAngle) * (i === 0 ? 18 : 76),
+            py + Math.sin(ringAngle) * (i === 0 ? 22 : 80),
             arena.bounds.y + 56,
             arena.bounds.y + arena.bounds.h - 42
           );
-          if (dist(sx, sy, boss.x, boss.y) < 78) {
+          if (dist(sx, sy, boss.x, boss.y) < 82) {
             const away = normalize(sx - boss.x, sy - boss.y);
             const dirX = away.x === 0 && away.y === 0 ? 1 : away.x;
             const dirY = away.x === 0 && away.y === 0 ? 0.5 : away.y;
-            sx = clamp(boss.x + dirX * 82, arena.bounds.x + 56, arena.bounds.x + arena.bounds.w - 56);
-            sy = clamp(boss.y + dirY * 82, arena.bounds.y + 56, arena.bounds.y + arena.bounds.h - 42);
+            sx = clamp(boss.x + dirX * 86, arena.bounds.x + 56, arena.bounds.x + arena.bounds.w - 56);
+            sy = clamp(boss.y + dirY * 86, arena.bounds.y + 56, arena.bounds.y + arena.bounds.h - 42);
           }
           addHazard(state, {
             kind: 'stone_pillar',
@@ -1197,15 +1262,15 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
             y: sy,
             vx: 0,
             vy: 0,
-            radius: 23,
-            maxRadius: 25,
+            radius: 22,
+            maxRadius: 24,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.64 + (i % 2) * 0.1,
-            telegraphDuration: 0.64 + (i % 2) * 0.1,
+            telegraphTimer: 0.66 + (i % 2) * 0.1,
+            telegraphDuration: 0.66 + (i % 2) * 0.1,
             activeTimer: 0,
-            activeDuration: 2.4,
+            activeDuration: 1.65,
             phase: 'telegraph',
             color: '#d4ab55',
             secondaryColor: '#4a4e5c',
@@ -1574,30 +1639,37 @@ function stepChoir(state: GameState, boss: BossEntity, dt: number): void {
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'boss_roar', intensity: 0.75 });
-      boss.state = 'recover';
-      boss.stateTimer = 1.95;
-      boss.weakExposed = true;
+      if (state.bossRush.active && boss.state === 'thorn_cast') {
+        // In Boss Rush, Thorned Choir keeps her petals closed after thorn casts and immediately pressures again
+        boss.weakExposed = false;
+        boss.state = 'idle';
+        boss.cooldownTimer = 0.46 / tempo;
+      } else {
+        boss.state = 'recover';
+        boss.stateTimer = state.bossRush.active ? 1.48 : 1.95;
+        boss.weakExposed = true;
+      }
     }
   } else if (boss.state === 'petal_bloom') {
     boss.stateTimer -= dt;
-    boss.weakExposed = true;
+    boss.weakExposed = !state.bossRush.active;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.8 });
-      const count = boss.phase >= 2 ? 12 : 8;
+      const count = state.bossRush.active ? (boss.phase >= 2 ? 14 : 11) : boss.phase >= 2 ? 12 : 8;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + boss.animTime;
         addHazard(state, {
           kind: 'spirit_orb',
           x: boss.x + Math.cos(a) * 18,
           y: boss.y + Math.sin(a) * 18,
-          vx: Math.cos(a) * 135 * tempo,
-          vy: Math.sin(a) * 135 * tempo,
+          vx: Math.cos(a) * (state.bossRush.active ? 152 : 135) * tempo,
+          vy: Math.sin(a) * (state.bossRush.active ? 152 : 135) * tempo,
           radius: 7,
           maxRadius: 7,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          curveRate: i % 2 === 0 ? 0.42 : -0.42,
+          curveRate: i % 2 === 0 ? 0.45 : -0.45,
           telegraphTimer: 0.1,
           telegraphDuration: 0.1,
           activeTimer: 0,
@@ -1608,7 +1680,7 @@ function stepChoir(state: GameState, boss: BossEntity, dt: number): void {
         });
       }
       boss.state = 'recover';
-      boss.stateTimer = 1.7;
+      boss.stateTimer = state.bossRush.active ? 1.45 : 1.7;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {
@@ -1627,7 +1699,7 @@ function stepSaint(state: GameState, boss: BossEntity, dt: number): void {
   const py = state.player.y;
   const arena = ARENAS.saint;
   const tempo = BossDifficultyManager.getPhaseTempoMultiplier('saint', boss.phase);
-  const recoverTime = boss.phase >= 3 ? 1.12 : boss.phase === 2 ? 1.22 : 1.3;
+  const recoverTime = boss.phase >= 3 ? 1.26 : boss.phase === 2 ? 1.36 : 1.46;
   const requiredChain = boss.phase >= 3 ? 2 : 1;
 
   if (boss.state === 'idle') {
@@ -1649,25 +1721,25 @@ function stepSaint(state: GameState, boss: BossEntity, dt: number): void {
       if (cycle === 0) {
         // Restricting poison pools + curving organic spore volley
         boss.state = 'poison_cast';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.58 / tempo);
-        const pools = 3 + boss.phase;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / tempo);
+        const pools = 2 + boss.phase;
         for (let i = 0; i < pools; i++) {
           const a = (i / pools) * Math.PI * 2 + boss.animTime;
           addHazard(state, {
             kind: 'poison_pool',
-            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 80), arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52),
-            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 80), arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 52),
+            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 86), arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52),
+            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 86), arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 52),
             vx: 0,
             vy: 0,
-            radius: 30,
-            maxRadius: 34,
+            radius: 26,
+            maxRadius: 29,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.62,
-            telegraphDuration: 0.62,
+            telegraphTimer: 0.66,
+            telegraphDuration: 0.66,
             activeTimer: 0,
-            activeDuration: 3.1,
+            activeDuration: 2.35,
             phase: 'telegraph',
             color: '#6ec45e',
             secondaryColor: '#254f2a',
@@ -1676,31 +1748,31 @@ function stepSaint(state: GameState, boss: BossEntity, dt: number): void {
       } else if (cycle === 1) {
         // Encroaching thorn snares around player + cross-arena root whip eruptions
         boss.state = 'root_eruption';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / tempo);
-        const snareCount = boss.phase >= 3 ? 4 : 3;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.64 / tempo);
+        const snareCount = boss.phase >= 3 ? 3 : 2;
         for (let s = 0; s < snareCount; s++) {
           const sa = (s / snareCount) * Math.PI * 2 + boss.animTime;
           addHazard(state, {
             kind: 'thorn_bloom',
-            x: clamp(px + Math.cos(sa) * 68, arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48),
-            y: clamp(py + Math.sin(sa) * 68, arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48),
+            x: clamp(px + Math.cos(sa) * 72, arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48),
+            y: clamp(py + Math.sin(sa) * 72, arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48),
             vx: 0,
             vy: 0,
-            radius: 23,
-            maxRadius: 27,
+            radius: 22,
+            maxRadius: 25,
             innerRadius: 0,
             angle: sa,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.56 + s * 0.08,
-            telegraphDuration: 0.56 + s * 0.08,
+            telegraphTimer: 0.58 + s * 0.08,
+            telegraphDuration: 0.58 + s * 0.08,
             activeTimer: 0,
-            activeDuration: 1.15,
+            activeDuration: 1.0,
             phase: 'telegraph',
             color: '#9ce884',
             secondaryColor: '#2e5932',
           });
         }
-        const count = 6 + boss.phase * 2;
+        const count = 4 + boss.phase * 2;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2 + boss.animTime * 0.3;
           const r = 48 + (i % 2) * 58;
@@ -1710,8 +1782,8 @@ function stepSaint(state: GameState, boss: BossEntity, dt: number): void {
             y: clamp(arena.center.y + Math.sin(a) * r, arena.bounds.y + 42, arena.bounds.y + arena.bounds.h - 42),
             vx: 0,
             vy: 0,
-            radius: 21,
-            maxRadius: 23,
+            radius: 20,
+            maxRadius: 22,
             innerRadius: 0,
             angle: a,
             arcSpread: Math.PI * 2,
@@ -2571,27 +2643,34 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.9 });
-      boss.state = 'recover';
-      boss.stateTimer = 1.85;
-      boss.weakExposed = true;
+      if (state.bossRush.active) {
+        // In Boss Rush, Cinder Oracle stays veiled after cinder bombs and immediately chains into mirrors/dash
+        boss.weakExposed = false;
+        boss.state = 'idle';
+        boss.cooldownTimer = 0.46 / tempo;
+      } else {
+        boss.state = 'recover';
+        boss.stateTimer = 1.85;
+        boss.weakExposed = true;
+      }
     }
   } else if (boss.state === 'mirror_cast') {
     boss.stateTimer -= dt;
-    boss.weakExposed = true;
+    boss.weakExposed = !state.bossRush.active;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.95 });
       const origins = [{ x: boss.x, y: boss.y }, ...(boss.clones ?? [])];
       for (const o of origins) {
         const baseA = Math.atan2(py - o.y, px - o.x);
-        const bolts = boss.phase >= 2 ? 3 : 2;
+        const bolts = state.bossRush.active ? (boss.phase >= 2 ? 4 : 3) : boss.phase >= 2 ? 3 : 2;
         for (let i = 0; i < bolts; i++) {
           const a = baseA + (i - (bolts - 1) / 2) * 0.28;
           addHazard(state, {
             kind: 'fire_wave',
             x: o.x + Math.cos(a) * 16,
             y: o.y + Math.sin(a) * 16,
-            vx: Math.cos(a) * 165 * tempo,
-            vy: Math.sin(a) * 165 * tempo,
+            vx: Math.cos(a) * (state.bossRush.active ? 182 : 165) * tempo,
+            vy: Math.sin(a) * (state.bossRush.active ? 182 : 165) * tempo,
             radius: 9,
             maxRadius: 9,
             innerRadius: 0,
@@ -2609,7 +2688,7 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
       }
       boss.clones = undefined;
       boss.state = 'recover';
-      boss.stateTimer = 1.8;
+      boss.stateTimer = state.bossRush.active ? 1.48 : 1.8;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'dash_windup') {
@@ -2623,11 +2702,12 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
     }
   } else if (boss.state === 'dashing') {
     boss.stateTimer -= dt;
-    boss.x = clamp(boss.x + boss.chargeDirX * 310 * tempo * dt, arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52);
-    boss.y = clamp(boss.y + boss.chargeDirY * 310 * tempo * dt, arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 52);
+    const dashSpeed = state.bossRush.active ? 345 : 310;
+    boss.x = clamp(boss.x + boss.chargeDirX * dashSpeed * tempo * dt, arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52);
+    boss.y = clamp(boss.y + boss.chargeDirY * dashSpeed * tempo * dt, arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 52);
     if (boss.stateTimer <= 0) {
       boss.state = 'recover';
-      boss.stateTimer = 1.95;
+      boss.stateTimer = state.bossRush.active ? 1.52 : 1.95;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {
@@ -2646,13 +2726,13 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
   const py = state.player.y;
   const arena = ARENAS.furnace;
   const tempo = BossDifficultyManager.getPhaseTempoMultiplier('furnace', boss.phase);
-  const recoverTime = boss.phase >= 3 ? 1.12 : boss.phase === 2 ? 1.22 : 1.3;
+  const recoverTime = boss.phase >= 3 ? 1.26 : boss.phase === 2 ? 1.36 : 1.46;
   const requiredChain = boss.phase >= 3 ? 2 : 1;
 
   if (boss.state === 'idle') {
     const desiredX = clamp(px, arena.center.x - 115, arena.center.x + 115);
     boss.x += (desiredX - boss.x) * Math.min(1, dt * 1.35 * tempo);
-    boss.y += (arena.center.y - 16 - boss.y) * Math.min(1, dt * 1.3);
+    boss.y += (arena.center.y - 36 - boss.y) * Math.min(1, dt * 1.3);
   }
   boss.leftArm.homeX = boss.x - 52;
   boss.leftArm.homeY = boss.y + 6;
@@ -2671,11 +2751,11 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
       if (cycle === 0) {
         // Sweeping arena-wide heat beams (rotates dynamically while active) + lava pool in P2+
         boss.state = 'heat_beam_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.7 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
         const baseA = Math.atan2(py - boss.y, px - boss.x);
         const beams = boss.phase >= 3 ? 3 : 2;
         const sweepDir = boss.attackIndex % 2 === 0 ? 1 : -1;
-        const sweepRate = sweepDir * (0.36 + boss.phase * 0.08);
+        const sweepRate = sweepDir * (0.28 + boss.phase * 0.06);
         for (let i = 0; i < beams; i++) {
           const a = baseA + (i - (beams - 1) / 2) * 0.56;
           addHazard(state, {
@@ -2690,10 +2770,10 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
             angle: a,
             arcSpread: 0.16,
             sweepRate,
-            telegraphTimer: 0.72,
-            telegraphDuration: 0.72,
+            telegraphTimer: 0.78,
+            telegraphDuration: 0.78,
             activeTimer: 0,
-            activeDuration: 0.92,
+            activeDuration: 0.78,
             phase: 'telegraph',
             color: '#ff6624',
             secondaryColor: '#fff2b3',
@@ -2706,15 +2786,15 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
             y: clamp(py, arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
             vx: 0,
             vy: 0,
-            radius: 30,
-            maxRadius: 34,
+            radius: 28,
+            maxRadius: 31,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
             telegraphTimer: 0.7,
             telegraphDuration: 0.7,
             activeTimer: 0,
-            activeDuration: 3.4,
+            activeDuration: 2.6,
             phase: 'telegraph',
             color: '#ff521c',
             secondaryColor: '#ffda75',
@@ -2723,23 +2803,23 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
       } else if (cycle === 1) {
         // Delayed volcanic bombs + persistent molten lava pools
         boss.state = 'lava_forge';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.64 / tempo);
-        const bombs = 2 + boss.phase;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.66 / tempo);
+        const bombs = 1 + boss.phase;
         for (let i = 0; i < bombs; i++) {
           const a = (i / bombs) * Math.PI * 2 + boss.animTime;
           addHazard(state, {
             kind: 'delayed_bomb',
-            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 84), arena.bounds.x + 54, arena.bounds.x + arena.bounds.w - 54),
-            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 72), arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
+            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 86), arena.bounds.x + 54, arena.bounds.x + arena.bounds.w - 54),
+            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 74), arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
             vx: 0,
             vy: 0,
-            radius: 36,
-            maxRadius: 38,
+            radius: 32,
+            maxRadius: 34,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.88 + i * 0.12,
-            telegraphDuration: 0.88 + i * 0.12,
+            telegraphTimer: 0.92 + i * 0.12,
+            telegraphDuration: 0.92 + i * 0.12,
             activeTimer: 0,
             activeDuration: 0.34,
             phase: 'telegraph',
@@ -2747,24 +2827,24 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
             secondaryColor: '#fff2b3',
           });
         }
-        const pools = boss.phase >= 3 ? 3 : 2;
+        const pools = boss.phase >= 3 ? 2 : 1;
         for (let i = 0; i < pools; i++) {
           const a = (i / pools) * Math.PI * 2 + boss.animTime + 0.8;
           addHazard(state, {
             kind: 'lava_pool',
-            x: clamp(arena.center.x + Math.cos(a) * 96, arena.bounds.x + 56, arena.bounds.x + arena.bounds.w - 56),
+            x: clamp(arena.center.x + Math.cos(a) * 98, arena.bounds.x + 56, arena.bounds.x + arena.bounds.w - 56),
             y: clamp(arena.center.y + 24 + Math.sin(a) * 66, arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
             vx: 0,
             vy: 0,
-            radius: 30,
-            maxRadius: 34,
+            radius: 28,
+            maxRadius: 31,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.65,
-            telegraphDuration: 0.65,
+            telegraphTimer: 0.68,
+            telegraphDuration: 0.68,
             activeTimer: 0,
-            activeDuration: 3.8,
+            activeDuration: 2.6,
             phase: 'telegraph',
             color: '#ff521c',
             secondaryColor: '#ffda75',
@@ -2783,7 +2863,7 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
       state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.65);
       if (boss.state === 'lava_forge') {
         const baseA = Math.atan2(py - boss.y, px - boss.x);
-        const embers = boss.phase >= 3 ? 5 : 3;
+        const embers = boss.phase >= 3 ? 4 : 3;
         for (let i = 0; i < embers; i++) {
           const a = baseA + (i - (embers - 1) / 2) * 0.24;
           addHazard(state, {
@@ -2797,8 +2877,8 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
             innerRadius: 0,
             angle: a,
             arcSpread: 0,
-            telegraphTimer: 0.44,
-            telegraphDuration: 0.44,
+            telegraphTimer: 0.52,
+            telegraphDuration: 0.52,
             activeTimer: 0,
             activeDuration: 2.2,
             phase: 'telegraph',
@@ -2841,11 +2921,11 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
         innerRadius: 12,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0,
-        telegraphDuration: 0,
+        telegraphTimer: 0.28,
+        telegraphDuration: 0.28,
         activeTimer: 0,
         activeDuration: 1.4,
-        phase: 'active',
+        phase: 'telegraph',
         color: '#ff6e26',
         secondaryColor: '#fff2b3',
       });
@@ -2872,10 +2952,10 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
           });
         }
       }
-      const count = 6 + boss.phase * 2;
+      const count = 4 + boss.phase * 2;
       const baseA = Math.atan2(py - boss.y, px - boss.x);
       for (let i = 0; i < count; i++) {
-        const a = baseA + (i - (count - 1) / 2) * 0.22;
+        const a = baseA + (i - (count - 1) / 2) * 0.24;
         addHazard(state, {
           kind: 'fire_wave',
           x: boss.x + Math.cos(a) * 28,
@@ -2887,8 +2967,8 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          telegraphTimer: 0.46,
-          telegraphDuration: 0.46,
+          telegraphTimer: 0.54,
+          telegraphDuration: 0.54,
           activeTimer: 0,
           activeDuration: 2.3,
           phase: 'telegraph',

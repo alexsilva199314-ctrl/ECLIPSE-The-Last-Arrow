@@ -1,4 +1,3 @@
-import { signInWithPopup } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -11,7 +10,7 @@ import {
   where,
   type Timestamp,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../../firebase';
+import { db, handleFirestoreError, OperationType } from '../../firebase';
 import { ALL_BOSS_IDS } from '../progression/ElementalProgressionManager';
 import type { BossId } from '../types';
 
@@ -34,7 +33,6 @@ export interface RankingEntry {
   countryCode: string;
   completionTimeSeconds: number;
   deaths: number;
-  userId: string;
   createdAtMs: number;
 }
 
@@ -61,7 +59,6 @@ export interface BossRushRankingEntry {
   totalTimeMs: number;
   bossTimesMs: BossSplitMap;
   deaths: number;
-  userId: string;
   createdAtMs: number;
 }
 
@@ -173,12 +170,36 @@ export function generateBossRushEntryId(): string {
   return `br_${ts}_${rand}`;
 }
 
-export async function signInForRanking(): Promise<{ uid: string; displayName: string | null }> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return {
-    uid: result.user.uid,
-    displayName: result.user.displayName,
-  };
+function parseCampaignDocs(
+  snap: Awaited<ReturnType<typeof getDocs>>
+): RankingEntry[] {
+  const entries: RankingEntry[] = [];
+  snap.forEach((docSnap) => {
+    const d = docSnap.data() as Record<string, unknown>;
+    if (
+      typeof d.playerName === 'string' &&
+      typeof d.countryCode === 'string' &&
+      typeof d.completionTimeSeconds === 'number'
+    ) {
+      const createdTs = d.createdAt as Timestamp | undefined;
+      entries.push({
+        id: docSnap.id,
+        playerName: d.playerName,
+        countryCode: d.countryCode,
+        completionTimeSeconds: d.completionTimeSeconds,
+        deaths: typeof d.deaths === 'number' ? d.deaths : 0,
+        createdAtMs: createdTs && typeof createdTs.toMillis === 'function' ? createdTs.toMillis() : 0,
+      });
+    }
+  });
+  entries.sort((a, b) => {
+    if (a.completionTimeSeconds !== b.completionTimeSeconds) {
+      return a.completionTimeSeconds - b.completionTimeSeconds;
+    }
+    if (a.deaths !== b.deaths) return a.deaths - b.deaths;
+    return a.createdAtMs - b.createdAtMs;
+  });
+  return entries;
 }
 
 export async function fetchTopRankings(maxResults = 100): Promise<RankingEntry[]> {
@@ -191,36 +212,37 @@ export async function fetchTopRankings(maxResults = 100): Promise<RankingEntry[]
       limit(Math.max(1, Math.min(100, maxResults)))
     );
     const snap = await getDocs(q);
-    const entries: RankingEntry[] = [];
-    snap.forEach((docSnap) => {
-      const d = docSnap.data();
-      if (
-        typeof d.playerName === 'string' &&
-        typeof d.countryCode === 'string' &&
-        typeof d.completionTimeSeconds === 'number'
-      ) {
-        const createdTs = d.createdAt as Timestamp | undefined;
-        entries.push({
-          id: docSnap.id,
-          playerName: d.playerName,
-          countryCode: d.countryCode,
-          completionTimeSeconds: d.completionTimeSeconds,
-          deaths: typeof d.deaths === 'number' ? d.deaths : 0,
-          userId: typeof d.userId === 'string' ? d.userId : '',
-          createdAtMs: createdTs && typeof createdTs.toMillis === 'function' ? createdTs.toMillis() : 0,
-        });
-      }
-    });
-    // Stable secondary sort: fewer deaths, then earlier timestamp
-    entries.sort((a, b) => {
-      if (a.completionTimeSeconds !== b.completionTimeSeconds) {
-        return a.completionTimeSeconds - b.completionTimeSeconds;
-      }
-      if (a.deaths !== b.deaths) return a.deaths - b.deaths;
-      return a.createdAtMs - b.createdAtMs;
-    });
-    return entries;
+    return parseCampaignDocs(snap);
   } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+/**
+ * Dedicated Firestore query for Deathless (0 deaths) campaign records so deathless
+ * runs remain visible even when the top 100 overall leaderboard fills up with faster runs.
+ * Falls back cleanly to filtering top overall entries if a composite index is still building.
+ */
+export async function fetchTopDeathlessRankings(maxResults = 100): Promise<RankingEntry[]> {
+  const path = 'leaderboard';
+  const clampedLimit = Math.max(1, Math.min(100, maxResults));
+  try {
+    const q = query(
+      collection(db, path),
+      where('deaths', '==', 0),
+      where('completionTimeSeconds', '>=', MIN_COMPLETION_SECONDS),
+      orderBy('completionTimeSeconds', 'asc'),
+      limit(clampedLimit)
+    );
+    const snap = await getDocs(q);
+    return parseCampaignDocs(snap);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    // Graceful fallback when the (deaths, completionTimeSeconds) composite index isn't built yet
+    if (msg.includes('index') || msg.includes('failed-precondition')) {
+      const fallback = await fetchTopRankings(clampedLimit);
+      return fallback.filter((entry) => entry.deaths === 0);
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -265,7 +287,6 @@ export async function fetchTopBossRushRankings(maxResults = 100): Promise<BossRu
           totalTimeMs: d.totalTimeMs,
           bossTimesMs,
           deaths: typeof d.deaths === 'number' ? d.deaths : 0,
-          userId: typeof d.userId === 'string' ? d.userId : '',
           createdAtMs: createdTs && typeof createdTs.toMillis === 'function' ? createdTs.toMillis() : 0,
         });
       }
@@ -281,19 +302,14 @@ export async function fetchTopBossRushRankings(maxResults = 100): Promise<BossRu
   }
 }
 
+/**
+ * Anonymous campaign ranking submission — no Google login or user ID stored;
+ * records only public playerName, countryCode, completionTimeSeconds, deaths, and server createdAt.
+ */
 export async function submitRankingEntry(input: RankingSubmissionInput): Promise<RankingEntry> {
   const sanitized = sanitizeRankingInput(input);
   if (!sanitized.ok) {
     throw new Error(sanitized.reason);
-  }
-
-  let currentUser = auth.currentUser;
-  if (!currentUser) {
-    await signInForRanking();
-    currentUser = auth.currentUser;
-  }
-  if (!currentUser) {
-    throw new Error('auth_required');
   }
 
   const entryId = generateLeaderboardEntryId();
@@ -305,7 +321,6 @@ export async function submitRankingEntry(input: RankingSubmissionInput): Promise
       countryCode: sanitized.data.countryCode,
       completionTimeSeconds: sanitized.data.completionTimeSeconds,
       deaths: sanitized.data.deaths,
-      userId: currentUser.uid,
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -318,26 +333,20 @@ export async function submitRankingEntry(input: RankingSubmissionInput): Promise
     countryCode: sanitized.data.countryCode,
     completionTimeSeconds: sanitized.data.completionTimeSeconds,
     deaths: sanitized.data.deaths,
-    userId: currentUser.uid,
     createdAtMs: Date.now(),
   };
 }
 
+/**
+ * Anonymous Boss Rush ranking submission — no Google login or user ID stored;
+ * records only public playerName, countryCode, totalTimeMs, bossTimesMs, deaths, and server createdAt.
+ */
 export async function submitBossRushRankingEntry(
   input: BossRushSubmissionInput
 ): Promise<BossRushRankingEntry> {
   const sanitized = sanitizeBossRushInput(input);
   if (!sanitized.ok) {
     throw new Error(sanitized.reason);
-  }
-
-  let currentUser = auth.currentUser;
-  if (!currentUser) {
-    await signInForRanking();
-    currentUser = auth.currentUser;
-  }
-  if (!currentUser) {
-    throw new Error('auth_required');
   }
 
   const entryId = generateBossRushEntryId();
@@ -350,7 +359,6 @@ export async function submitBossRushRankingEntry(
       totalTimeMs: sanitized.data.totalTimeMs,
       bossTimesMs: sanitized.data.bossTimesMs,
       deaths: sanitized.data.deaths,
-      userId: currentUser.uid,
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -364,7 +372,6 @@ export async function submitBossRushRankingEntry(
     totalTimeMs: sanitized.data.totalTimeMs,
     bossTimesMs: sanitized.data.bossTimesMs,
     deaths: sanitized.data.deaths,
-    userId: currentUser.uid,
     createdAtMs: Date.now(),
   };
 }

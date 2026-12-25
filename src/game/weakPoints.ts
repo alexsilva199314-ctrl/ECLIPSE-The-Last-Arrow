@@ -211,7 +211,7 @@ export const WEAK_POINT_SPECS: Record<BossId, WeakPointSpec> = {
     radius: 14,
     directional: true,
     openAngleMode: 'south',
-    halfArcRad: Math.PI * 0.48,
+    halfArcRad: Math.PI * 0.68,
     coreColor: '#fff8d4',
     glowRgb: [255, 132, 48],
     particleColor: '#ffc252',

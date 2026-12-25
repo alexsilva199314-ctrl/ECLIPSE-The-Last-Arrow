@@ -92,7 +92,8 @@ export interface Prop {
     | 'origin_monument'
     | 'resonance_bell'
     | 'memory_journal'
-    | 'boss_rush_altar';
+    | 'boss_rush_altar'
+    | 'training_dummy';
   x: number;
   y: number;
   radius: number; // collision radius (0 = non-solid)
@@ -475,6 +476,18 @@ export interface HudSnapshot {
     completed: boolean;
     bestTimeSeconds: number | null;
     newRecord: boolean;
+    launchedFromMenu: boolean;
+    inTemple: boolean;
+    immortalUsed: boolean;
+    bestSplitsMs: Partial<Record<BossId, number>>;
+    lastSplitDelta: {
+      bossId: BossId;
+      splitMs: number;
+      deltaMs: number | null;
+      isBest: boolean;
+      alpha: number;
+    } | null;
+    order: BossId[];
   };
   discoveredLoreIds: string[];
   muted: boolean;
@@ -493,7 +506,11 @@ export interface HudSnapshot {
   watcherEchoTimer: number;
   worldDrainProgress: number;
   hasSaveData: boolean;
+  postGameUnlocked: boolean;
   immortalMode: boolean;
+  immortalUsedInRun: boolean;
+  unlockedAchievements: string[];
+  achievementToast: { id: string; alpha: number } | null;
   gamepadActive: boolean;
   isRematchActive: boolean;
 }
@@ -563,6 +580,7 @@ export interface GameState {
   deaths: number;
   defeatedBosses: BossId[];
   endingCompleted: boolean;
+  postGameUnlocked: boolean;
   lastCheckpoint: Vec2;
   lastDefeatBossId: BossId | null;
   lastDefeatBossName: string | null;
@@ -589,9 +607,27 @@ export interface GameState {
     pressureTimer: number;
     bestTimeSeconds: number | null;
     newRecord: boolean;
+    launchedFromMenu: boolean;
+    inTemple: boolean;
+    immortalUsed: boolean;
+    bestSplitsMs: Partial<Record<BossId, number>>;
+    lastSplitDelta: {
+      bossId: BossId;
+      splitMs: number;
+      deltaMs: number | null;
+      isBest: boolean;
+      timer: number;
+    } | null;
   };
   recallSoundCooldown: number;
   worldDrainProgress: number;
   guidingLight: GuidingLightState;
   immortalMode: boolean;
+  immortalUsedInRun: boolean;
+  trainingDummyHitTimer: number;
+  trainingDummyHits: number;
+  bossFightShotsFired: number;
+  bossFightShotsHit: number;
+  unlockedAchievements: string[];
+  achievementToast: { id: string; timer: number } | null;
 }

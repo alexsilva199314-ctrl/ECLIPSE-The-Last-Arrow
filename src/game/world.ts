@@ -38,6 +38,22 @@ export const THRONE_SANCTUM_ENTRANCE: Vec2 = {
   y: 77 * TILE_SIZE,
 };
 
+// Dedicated enclosed Boss Rush Preparation Temple (southwest sanctuary, isolated from campaign)
+export const BOSS_RUSH_TEMPLE_CENTER: Vec2 = {
+  x: 37 * TILE_SIZE,
+  y: 166 * TILE_SIZE,
+};
+
+export const BOSS_RUSH_TEMPLE_SPAWN: Vec2 = {
+  x: 37 * TILE_SIZE,
+  y: 170 * TILE_SIZE,
+};
+
+export const BOSS_RUSH_TEMPLE_ALTAR: Vec2 = {
+  x: 37 * TILE_SIZE,
+  y: 162 * TILE_SIZE + 8,
+};
+
 export const BIOME_LABELS: Record<BiomeId, { name: string; subtitle: string }> = {
   sanctuary: { name: 'Your Tomb', subtitle: 'Where You Slept Beneath the Eclipse' },
   temple: { name: 'Sunken Temple', subtitle: 'Path of Earth & Silent Stone' },
@@ -628,6 +644,18 @@ export function createWorld(): WorldData {
   fillRectTiles(tiles, biomes, 161, 64, 4, 16, TILE_PATH, 'throne');
   fillEllipseTiles(tiles, biomes, 163, 64, 4.5, 3.8, TILE_RUNE, 'throne');
 
+  // =========================================================================
+  // 7. BOSS RUSH PREPARATION TEMPLE (TRIAL SHRINE — STANDALONE SANCTUARY)
+  // =========================================================================
+  // Enclosed, vibrant sanctuary where players prepare, adjust touch/audio, test
+  // their bow on resonance bells, and activate the Eclipse Trial Altar to start.
+  fillRectTiles(tiles, biomes, 27, 159, 20, 15, TILE_FLOOR, 'sanctuary');
+  fillEllipseTiles(tiles, biomes, 37, 166.5, 9.5, 7.2, TILE_FLOOR, 'sanctuary');
+  // Central ceremonial aisle leading straight from spawn up to the Trial Altar
+  fillRectTiles(tiles, biomes, 35, 161, 4, 12, TILE_PATH, 'sanctuary');
+  // Rune circle framing the Awakening Altar at the north dais
+  fillEllipseTiles(tiles, biomes, 37, 162.5, 3.4, 2.8, TILE_RUNE, 'sanctuary');
+
   // Border walls inheriting local biome
   addWallBorder(tiles, biomes);
 
@@ -973,6 +1001,102 @@ export function createWorld(): WorldData {
     pushProp({ kind: 'banner', x: tx * TILE_SIZE + 8, y: ty * TILE_SIZE + 8, radius: 0, height: 30, solid: false, blocksArrow: false, biome: 'throne', variant: 0 });
   }
   pushProp({ kind: 'watcher', x: 132 * TILE_SIZE + 8, y: 95 * TILE_SIZE + 8, radius: 0, height: 28, solid: false, blocksArrow: false, biome: 'sanctuary', variant: 1 });
+
+  // --- BOSS RUSH PREPARATION TEMPLE (TRIAL SHRINE) PROPS ---
+  pushProp({
+    kind: 'boss_rush_altar',
+    x: BOSS_RUSH_TEMPLE_ALTAR.x,
+    y: BOSS_RUSH_TEMPLE_ALTAR.y,
+    radius: 10,
+    height: 30,
+    solid: true,
+    blocksArrow: false,
+    biome: 'sanctuary',
+    variant: 1,
+  });
+
+  // Preparation guidance tablet near spawn (localized via sentinel title; never inflates 25/25 campaign lore)
+  pushProp({
+    kind: 'lore_stone',
+    x: 33 * TILE_SIZE + 8,
+    y: 169 * TILE_SIZE + 8,
+    radius: 8,
+    height: 22,
+    solid: true,
+    blocksArrow: true,
+    biome: 'sanctuary',
+    variant: 1,
+    loreTitle: '__boss_rush_temple_plaque__',
+    loreText: '__boss_rush_temple_plaque__',
+  });
+
+  // Runic Practice Target symmetrically opposite the plaque so players can test charge, aim, dodge, and recall before Boss Rush
+  pushProp({
+    kind: 'training_dummy',
+    x: 41 * TILE_SIZE + 8,
+    y: 169 * TILE_SIZE + 8,
+    radius: 9,
+    height: 26,
+    solid: true,
+    blocksArrow: false,
+    biome: 'sanctuary',
+    variant: 0,
+  });
+
+  // 2 practice resonance bells so players can warm up aiming, shooting, recalling & touch controls
+  for (const [tx, ty, variant] of [
+    [33, 165, 0],
+    [41, 165, 1],
+  ] as const) {
+    pushProp({
+      kind: 'resonance_bell',
+      x: tx * TILE_SIZE + 8,
+      y: ty * TILE_SIZE + 8,
+      radius: 7,
+      height: 26,
+      solid: true,
+      blocksArrow: false,
+      biome: 'sanctuary',
+      variant,
+    });
+  }
+
+  // 4 ceremonial lit braziers + banners framing the Trial Shrine
+  for (const [tx, ty] of [
+    [32, 162],
+    [42, 162],
+    [31, 171],
+    [43, 171],
+  ]) {
+    pushProp({ kind: 'brazier', x: tx * TILE_SIZE + 8, y: ty * TILE_SIZE + 8, radius: 6, height: 18, solid: true, blocksArrow: false, biome: 'sanctuary', variant: 0 });
+  }
+  for (const [tx, ty] of [
+    [31, 161],
+    [43, 161],
+  ]) {
+    pushProp({ kind: 'banner', x: tx * TILE_SIZE + 8, y: ty * TILE_SIZE + 8, radius: 0, height: 30, solid: false, blocksArrow: false, biome: 'sanctuary', variant: 0 });
+  }
+
+  // 4 carved elemental pillars flanking the shrine
+  for (const [tx, ty, element] of [
+    [29, 163, 'earth'],
+    [29, 169, 'nature'],
+    [44, 163, 'water'],
+    [44, 169, 'fire'],
+  ] as Array<[number, number, Prop['element']]>) {
+    pushProp({
+      kind: 'element_monument',
+      x: tx * TILE_SIZE + 8,
+      y: ty * TILE_SIZE + 8,
+      radius: 10,
+      height: 36,
+      solid: true,
+      blocksArrow: true,
+      biome: 'sanctuary',
+      variant: 0,
+      element,
+    });
+  }
 
   return {
     tiles,

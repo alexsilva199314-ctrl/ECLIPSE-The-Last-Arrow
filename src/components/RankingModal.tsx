@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ALL_BOSS_IDS,
-  ELEMENT_ORDER,
-  ELEMENTAL_PATHS,
+  BOSS_PROGRESSION_TABLE,
+  BOSS_RUSH_ORDER,
 } from '../game/progression/ElementalProgressionManager';
 import {
   formatRankingTime,
@@ -11,6 +10,7 @@ import {
 } from '../game/ranking/countries';
 import {
   fetchTopBossRushRankings,
+  fetchTopDeathlessRankings,
   fetchTopRankings,
   type BossRushRankingEntry,
   type RankingEntry,
@@ -46,6 +46,7 @@ export function RankingModal({
 }: RankingModalProps) {
   const [activeTab, setActiveTab] = useState<RankingTab>(initialTab);
   const [entries, setEntries] = useState<RankingEntry[]>([]);
+  const [deathlessEntries, setDeathlessEntries] = useState<RankingEntry[]>([]);
   const [bossRushEntries, setBossRushEntries] = useState<BossRushRankingEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -56,11 +57,13 @@ export function RankingModal({
     setLoading(true);
     setHasError(false);
     try {
-      const [campaignList, rushList] = await Promise.all([
+      const [campaignList, deathlessList, rushList] = await Promise.all([
         fetchTopRankings(100),
+        fetchTopDeathlessRankings(100),
         fetchTopBossRushRankings(100),
       ]);
       setEntries(campaignList);
+      setDeathlessEntries(deathlessList);
       setBossRushEntries(rushList);
       const initialExpanded: Record<string, boolean> = {};
       rushList.slice(0, 3).forEach((entry) => {
@@ -85,19 +88,21 @@ export function RankingModal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
   const filteredCampaignEntries = useMemo(() => {
     if (activeTab === 'deathless') {
-      return entries.filter((entry) => entry.deaths === 0);
+      return deathlessEntries;
     }
     return entries;
-  }, [entries, activeTab]);
+  }, [entries, deathlessEntries, activeTab]);
 
   const sortedBossRushEntries = useMemo(() => {
     const copy = [...bossRushEntries];
@@ -126,7 +131,7 @@ export function RankingModal({
   return (
     <div
       data-testid="ranking-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04060c]/86 px-3 sm:px-6 py-4 select-none"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#04060c]/86 px-3 sm:px-6 py-4 select-none"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -262,9 +267,9 @@ export function RankingModal({
                     className="px-2.5 py-1 text-xs bg-[#0d121d] border border-[#d6c39c]/32 text-[#f4ecdc] focus:outline-none focus:border-[#e6c373] cursor-pointer"
                   >
                     <option value="total">{t.ranking.bossFilterAll}</option>
-                    {ALL_BOSS_IDS.map((bossId) => (
+                    {BOSS_RUSH_ORDER.map((bossId, idx) => (
                       <option key={bossId} value={bossId}>
-                        {t.bosses[bossId].name}
+                        #{idx + 1} · {t.bosses[bossId].name}
                       </option>
                     ))}
                   </select>
@@ -378,40 +383,36 @@ export function RankingModal({
                                 {t.ranking.totalTimeCol}: {formatSplitTimeMs(entry.totalTimeMs)}
                               </span>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {ELEMENT_ORDER.map((el) => (
-                                <div
-                                  key={el}
-                                  className="border border-[#d6c39c]/16 bg-[#0d121d]/85 px-2.5 py-2 space-y-1"
-                                >
-                                  <div className="flex items-center gap-1.5 pb-1 border-b border-[#d6c39c]/10">
-                                    <span
-                                      className="w-1.5 h-1.5 rotate-45 shrink-0"
-                                      style={{ backgroundColor: ELEMENT_ACCENT[el] }}
-                                      aria-hidden="true"
-                                    />
-                                    <span className="font-mono-hud text-[9px] tracking-[0.18em] uppercase text-[#a89f8d]">
-                                      {t.elements[el]}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              {BOSS_RUSH_ORDER.map((bossId, bossIdx) => {
+                                const isFocused = bossFilter === bossId;
+                                const meta = BOSS_PROGRESSION_TABLE[bossId];
+                                return (
+                                  <div
+                                    key={bossId}
+                                    className={`flex items-center justify-between gap-2 text-[11px] border px-2.5 py-1.5 ${
+                                      isFocused
+                                        ? 'border-[#ff8e59]/60 bg-[#ff8e59]/18 text-[#fff3df]'
+                                        : 'border-[#d6c39c]/16 bg-[#0d121d]/85 text-[#d8cfc0]'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-mono-hud text-[9.5px] text-[#8f8778] w-4 shrink-0">
+                                        {String(bossIdx + 1).padStart(2, '0')}
+                                      </span>
+                                      <span
+                                        className="w-1.5 h-1.5 rotate-45 shrink-0"
+                                        style={{ backgroundColor: ELEMENT_ACCENT[meta.element] }}
+                                        aria-hidden="true"
+                                      />
+                                      <span className="truncate">{t.bosses[bossId].shortName}</span>
+                                    </div>
+                                    <span className="font-mono-hud text-[#f4d78b] shrink-0">
+                                      {formatSplitTimeMs(entry.bossTimesMs[bossId] ?? 0)}
                                     </span>
                                   </div>
-                                  {ELEMENTAL_PATHS[el].map((bossId) => {
-                                    const isFocused = bossFilter === bossId;
-                                    return (
-                                      <div
-                                        key={bossId}
-                                        className={`flex items-center justify-between gap-2 text-[11px] px-1 py-0.5 ${
-                                          isFocused ? 'bg-[#ff8e59]/18 text-[#fff3df]' : 'text-[#d8cfc0]'
-                                        }`}
-                                      >
-                                        <span className="truncate">{t.bosses[bossId].shortName}</span>
-                                        <span className="font-mono-hud text-[#f4d78b] shrink-0">
-                                          {formatSplitTimeMs(entry.bossTimesMs[bossId] ?? 0)}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         )}

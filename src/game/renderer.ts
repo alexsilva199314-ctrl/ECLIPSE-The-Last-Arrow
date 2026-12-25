@@ -564,12 +564,16 @@ export class PixelRenderer {
     this.drawLighting(ctx, state, world, camX, camY);
 
     // 14.5 Gradual World Color Drain + Vibrant Ancient Throne Room Exception + Crisp Protagonist
-    const globalDesat = computeWorldDesaturationAt(
-      0,
-      0,
-      state.defeatedBosses.length,
-      state.worldDrainProgress
-    );
+    // Boss Rush always renders in full vibrant color (never desaturated/greyscale)
+    const globalDesat =
+      state.bossRush.active || state.bossRush.completed || state.bossRush.inTemple
+        ? 0
+        : computeWorldDesaturationAt(
+            0,
+            0,
+            state.defeatedBosses.length,
+            state.worldDrainProgress
+          );
     if (globalDesat > 0.015) {
       // Snapshot the vibrant lit world into worldBuffer
       this.wbctx.clearRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
@@ -1558,8 +1562,8 @@ export class PixelRenderer {
       }
 
       case 'boss_rush_altar': {
-        // Appears inside Your Tomb ONLY after completing the game (endingCompleted)
-        if (!state.endingCompleted) break;
+        // Appears inside Your Tomb after completing the game (persists via postGameUnlocked), and ALWAYS inside the Boss Rush Preparation Temple
+        if (!state.endingCompleted && !state.postGameUnlocked && !state.bossRush.inTemple) break;
         const flicker = Math.sin(t * 8.5) * 1.2;
         const glowPulse = 0.65 + 0.35 * Math.sin(t * 4.2);
         // Stepped crimson-trimmed obsidian altar
@@ -1586,6 +1590,52 @@ export class PixelRenderer {
         ctx.fillRect(rx - 1, Math.round(ry - 29 + flicker * 0.8), 2, 8);
         ctx.fillRect(rx - 4, Math.round(ry - 25 + flicker * 0.5), 8, 2);
         ctx.globalAlpha = 1;
+        break;
+      }
+
+      case 'training_dummy': {
+        // 16-bit Runic Practice Target inside the Boss Rush Preparation Temple
+        const hitAmt = Math.min(1, state.trainingDummyHitTimer / 0.36);
+        const recoil = hitAmt > 0 ? Math.sin(t * 48) * hitAmt * 2.8 : 0;
+        const bx = Math.round(rx + recoil);
+        const by = ry;
+        // Stone pedestal base & timber/iron upright post
+        ctx.fillStyle = '#181c22';
+        ctx.fillRect(rx - 9, ry - 3, 18, 6);
+        ctx.fillStyle = '#38414a';
+        ctx.fillRect(rx - 8, ry - 3, 16, 2);
+        ctx.fillStyle = '#2d231c';
+        ctx.fillRect(bx - 2, by - 22, 4, 20);
+        // Crossbar shoulders
+        ctx.fillStyle = '#473629';
+        ctx.fillRect(bx - 9, by - 18, 18, 3);
+        // Armored target crest (flashes radiant white-gold when struck)
+        ctx.fillStyle = hitAmt > 0.25 ? '#fff3cc' : '#252c36';
+        ctx.fillRect(bx - 7, by - 23, 14, 13);
+        ctx.fillStyle = hitAmt > 0.25 ? '#ffffff' : '#4a5566';
+        ctx.fillRect(bx - 6, by - 22, 12, 11);
+        ctx.fillStyle = hitAmt > 0.25 ? '#ffe082' : '#181d25';
+        ctx.fillRect(bx - 4, by - 20, 8, 7);
+        // Golden diamond weak-point bullseye matching boss weak points
+        const bullPulse = 0.72 + Math.sin(t * 4.6) * 0.28;
+        ctx.fillStyle = hitAmt > 0.15 ? '#ffffff' : '#e6c373';
+        ctx.globalAlpha = hitAmt > 0.15 ? 1 : bullPulse;
+        ctx.fillRect(bx - 1, by - 19, 2, 5);
+        ctx.fillRect(bx - 3, by - 17, 6, 1);
+        ctx.fillStyle = '#fff5d1';
+        ctx.fillRect(bx - 1, by - 17, 2, 1);
+        ctx.globalAlpha = 1;
+        // Impact shock halo on hit
+        if (hitAmt > 0.05) {
+          ctx.save();
+          ctx.strokeStyle = '#fff1b8';
+          ctx.globalAlpha = hitAmt * 0.9;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.arc(bx, by - 16, 6 + (1 - hitAmt) * 11, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         break;
       }
 
@@ -2287,7 +2337,11 @@ export class PixelRenderer {
     const lctx = this.lctx;
     const pal = BIOME_PALETTES[state.currentBiome];
 
-    const allDrained = state.defeatedBosses.length >= 12;
+    const allDrained =
+      !state.bossRush.active &&
+      !state.bossRush.completed &&
+      !state.bossRush.inTemple &&
+      state.defeatedBosses.length >= 12;
     lctx.globalCompositeOperation = 'source-over';
     lctx.clearRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
     lctx.fillStyle = allDrained ? 'rgba(6, 7, 13, 0.52)' : pal.fogTint;
@@ -2327,11 +2381,19 @@ export class PixelRenderer {
         p.kind !== 'ancient_throne' &&
         p.kind !== 'resonance_bell' &&
         p.kind !== 'memory_journal' &&
-        p.kind !== 'boss_rush_altar'
+        p.kind !== 'boss_rush_altar' &&
+        p.kind !== 'training_dummy'
       ) {
         continue;
       }
-      if (p.kind === 'boss_rush_altar' && !state.endingCompleted) continue;
+      if (
+        p.kind === 'boss_rush_altar' &&
+        !state.endingCompleted &&
+        !state.postGameUnlocked &&
+        !state.bossRush.inTemple
+      ) {
+        continue;
+      }
       const px = p.x - camX;
       const py = p.y - 10 - camY;
       if (px < -130 || px > VIRTUAL_WIDTH + 130 || py < -130 || py > VIRTUAL_HEIGHT + 130) continue;
@@ -2345,20 +2407,22 @@ export class PixelRenderer {
           : p.kind === 'shrine_altar' || p.kind === 'sarcophagus'
             ? allDrained ? 72 : 128
             : p.kind === 'element_monument'
-              ? allDrained ? 34 : 76
+              ? allDrained ? 34 : 80
               : p.kind === 'origin_monument' || p.kind === 'wall_relief'
                 ? 54
                 : p.kind === 'resonance_bell'
                   ? 44 + (state.bellPulses[p.id] ?? 0) * 34
-                  : p.kind === 'boss_rush_altar'
-                    ? 66
-                    : p.kind === 'memory_journal'
-                      ? 52
-                      : p.kind === 'lore_stone'
-                        ? 46
-                        : p.kind === 'brazier'
-                          ? allDrained ? 40 : 74
-                          : 62;
+                  : p.kind === 'training_dummy'
+                    ? 46 + (state.trainingDummyHitTimer > 0 ? 34 : 0)
+                    : p.kind === 'boss_rush_altar'
+                      ? 66
+                      : p.kind === 'memory_journal'
+                        ? 52
+                        : p.kind === 'lore_stone'
+                          ? 46
+                          : p.kind === 'brazier'
+                            ? allDrained ? 40 : 74
+                            : 62;
       punchLight(p.x, p.y - 10, baseR * flick);
     }
 
@@ -2489,12 +2553,13 @@ export class PixelRenderer {
       const m = state.memorials[i];
       if (m.emergeProgress < 0.15) continue;
       const r = Math.round(44 * m.emergeProgress * (0.9 + 0.1 * Math.sin(state.time * 2.5 + i)));
+      const memElement = state.bosses[m.bossId]?.element;
       const stamp =
-        m.bossId === 'guardian'
+        memElement === 'earth'
           ? this.glowAmberStamp
-          : m.bossId === 'stag'
+          : memElement === 'nature'
             ? this.glowEmeraldStamp
-            : m.bossId === 'king'
+            : memElement === 'water'
               ? this.glowCyanStamp
               : this.glowCrimsonStamp;
       ctx.drawImage(stamp, Math.round(m.x - camX - r), Math.round(m.y - 16 - camY - r), r * 2, r * 2);
@@ -2519,6 +2584,7 @@ export class PixelRenderer {
     camX: number,
     camY: number
   ): void {
+    if (state.bossRush.active || state.bossRush.completed || state.bossRush.inTemple) return;
     const gl = state.guidingLight;
     if (!gl.active || gl.alpha <= 0.02) return;
 

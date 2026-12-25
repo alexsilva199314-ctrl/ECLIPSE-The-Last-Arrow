@@ -6,6 +6,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowCursor } from './components/ArrowCursor';
 import { BossRushModal } from './components/BossRushModal';
+import { ControlsModal } from './components/ControlsModal';
+import { EncyclopediaModal, type EncyclopediaTab } from './components/EncyclopediaModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FinalEndingOverlay } from './components/FinalEndingOverlay';
 import { FullscreenButton } from './components/FullscreenButton';
@@ -16,15 +18,30 @@ import { MemoryJournalModal } from './components/MemoryJournalModal';
 import { MobileTouchControls } from './components/MobileTouchControls';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { RankingModal, type RankingTab } from './components/RankingModal';
+import { SupportModal } from './components/SupportModal';
+import { TouchLayoutEditor } from './components/TouchLayoutEditor';
+import {
+  formatGamepadButtonLabel,
+  formatKeyCodeLabel,
+  loadControlConfig,
+  replaceBracketedKeyPrompt,
+  saveControlConfig,
+  type ControlConfig,
+} from './game/controls/ControlConfig';
 import { GameEngine } from './game/engine';
 import { useDeviceMode } from './game/managers/DeviceModeManager';
 import { InterfaceManager, type InterfaceSnapshot } from './game/managers/InterfaceManager';
 import { NarrativeManager } from './game/narrative/NarrativeManager';
 import {
+  BOSS_RUSH_ORDER,
   computeElementalProgress,
   ELEMENT_ORDER,
   ELEMENTAL_PATHS,
 } from './game/progression/ElementalProgressionManager';
+import {
+  isAchievementId,
+  loadUnlockedAchievements,
+} from './game/progression/MasterySeals';
 import { formatSplitTimeMs } from './game/ranking/countries';
 import type { ElementId, HudSnapshot } from './game/types';
 import {
@@ -59,7 +76,13 @@ function readInitialTouchControlsEnabled(): boolean {
     const touchParam = params.get('touch');
     if (touchParam === '1' || touchParam === 'true') return true;
     if (touchParam === '0' || touchParam === 'false') return false;
-    return window.localStorage.getItem(TOUCH_CONTROLS_STORAGE_KEY) === 'true';
+    const stored = window.localStorage.getItem(TOUCH_CONTROLS_STORAGE_KEY);
+    if (stored !== null) return stored === 'true';
+    const hasTouch =
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia?.('(pointer: coarse)').matches === true;
+    const isMobileViewport = Math.min(window.innerWidth, window.innerHeight) <= 760;
+    return hasTouch && isMobileViewport;
   } catch {
     return false;
   }
@@ -93,6 +116,13 @@ function AppContent() {
   const [rankingOpen, setRankingOpen] = useState(false);
   const [rankingInitialTab, setRankingInitialTab] = useState<RankingTab>('all');
   const [rankingHighlightId, setRankingHighlightId] = useState<string | null>(null);
+  const [encyclopediaOpen, setEncyclopediaOpen] = useState(false);
+  const [encyclopediaTab, setEncyclopediaTab] = useState<EncyclopediaTab>('memorials');
+  const [endingPreviewOpen, setEndingPreviewOpen] = useState(false);
+  const [controlConfig, setControlConfig] = useState<ControlConfig>(() => loadControlConfig());
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [touchEditorOpen, setTouchEditorOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
 
   const [ui, setUi] = useState<InterfaceSnapshot>(() => {
     const params =
@@ -124,7 +154,7 @@ function AppContent() {
     };
   });
 
-  const [introMode, setIntroMode] = useState<null | 'new-game' | 'demo-preview'>(() => {
+  const [introMode, setIntroMode] = useState<null | 'new-game' | 'demo-preview' | 'encyclopedia-preview'>(() => {
     const params =
       typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     return params?.get('demo_intro') === '1' ? 'demo-preview' : null;
@@ -197,6 +227,12 @@ function AppContent() {
         completed: false,
         bestTimeSeconds: null,
         newRecord: false,
+        launchedFromMenu: false,
+        inTemple: false,
+        immortalUsed: false,
+        bestSplitsMs: {},
+        lastSplitDelta: null,
+        order: [...BOSS_RUSH_ORDER],
       },
       discoveredLoreIds: initialNarrative.getDiscoveredLore(),
       muted: false,
@@ -215,7 +251,12 @@ function AppContent() {
       watcherEchoTimer: 0,
       worldDrainProgress: 0,
       hasSaveData: initialNarrative.hasSaveData(),
+      postGameUnlocked:
+        initialNarrative.hasPostGameUnlocked() || params?.get('demo_postgame') === '1',
       immortalMode: false,
+      immortalUsedInRun: initialNarrative.getImmortalUsedInRun(),
+      unlockedAchievements: loadUnlockedAchievements(),
+      achievementToast: null,
       gamepadActive: false,
       isRematchActive: false,
     };
@@ -304,6 +345,11 @@ function AppContent() {
     }
   }, [showTimerHud]);
 
+  useEffect(() => {
+    saveControlConfig(controlConfig);
+    engineRef.current?.setControlConfig(controlConfig);
+  }, [controlConfig]);
+
   const handleOpenRanking = (highlightEntryId?: string, tab: RankingTab = 'all') => {
     setRankingHighlightId(highlightEntryId ?? null);
     setRankingInitialTab(tab);
@@ -319,10 +365,18 @@ function AppContent() {
   // Sync intro & modal state into engine music, input lock & cursor manager, and mirror state for verification
   useEffect(() => {
     const active = introMode !== null;
-    const modalOpen = confirmModal !== null || rankingOpen;
+    const modalOpen =
+      confirmModal !== null ||
+      rankingOpen ||
+      encyclopediaOpen ||
+      endingPreviewOpen ||
+      controlsOpen ||
+      touchEditorOpen ||
+      supportOpen;
     const inGameOverlayOpen =
       Boolean(hud.memorialOverlay) || hud.journalOverlayOpen || hud.bossRushModalOpen;
     engineRef.current?.setIntroActive(active);
+    engineRef.current?.setEndingPreviewActive(endingPreviewOpen);
     engineRef.current?.setUiModalOpen(modalOpen);
     if (active || modalOpen || inGameOverlayOpen) {
       interfaceRef.current?.syncScreenState('paused');
@@ -339,6 +393,11 @@ function AppContent() {
     introMode,
     confirmModal,
     rankingOpen,
+    encyclopediaOpen,
+    endingPreviewOpen,
+    controlsOpen,
+    touchEditorOpen,
+    supportOpen,
     hud.screenState,
     hud.memorialOverlay,
     hud.journalOverlayOpen,
@@ -413,7 +472,10 @@ function AppContent() {
   };
 
   const handleRestartRequest = () => {
-    if (hud.defeatedBosses.length > 0 || hud.elapsedSeconds >= 5) {
+    const needsConfirm = hud.bossRush.active
+      ? hud.bossRush.bossIndex > 0 || hud.bossRush.elapsedSeconds >= 5
+      : hud.defeatedBosses.length > 0 || hud.elapsedSeconds >= 5;
+    if (needsConfirm) {
       const wasPlaying = hud.screenState === 'playing';
       if (wasPlaying) {
         engineRef.current?.togglePause();
@@ -446,6 +508,9 @@ function AppContent() {
     setIntroMode(null);
     const engine = engineRef.current;
     if (!engine) return;
+    if (mode === 'encyclopedia-preview') {
+      return;
+    }
     engine.markIntroSeen();
     if (mode === 'new-game') {
       engine.startNewGameAfterIntro();
@@ -460,10 +525,15 @@ function AppContent() {
       : t.hud.arrowAway;
 
   const zoneText = hud.zoneBanner
-    ? t.biomes[hud.zoneBanner.biomeId] ?? {
-        name: hud.zoneBanner.name,
-        subtitle: hud.zoneBanner.subtitle,
-      }
+    ? hud.zoneBanner.name === '__boss_rush_temple__'
+      ? {
+          name: t.bossRush.templeTitle,
+          subtitle: t.bossRush.templeSubtitle,
+        }
+      : t.biomes[hud.zoneBanner.biomeId] ?? {
+          name: hud.zoneBanner.name,
+          subtitle: hud.zoneBanner.subtitle,
+        }
     : null;
 
   const victoryBannerBossName = hud.bossBannerVictory
@@ -478,9 +548,14 @@ function AppContent() {
     : null;
 
   const loreText = hud.loreOverlay
-    ? hud.loreOverlay.loreId && hud.loreOverlay.loreId in t.lore
-      ? t.lore[hud.loreOverlay.loreId as LoreId]
-      : { title: hud.loreOverlay.title, text: hud.loreOverlay.text }
+    ? hud.loreOverlay.title === '__boss_rush_temple_plaque__'
+      ? {
+          title: t.bossRush.templePlaqueTitle,
+          text: t.bossRush.templePlaqueText,
+        }
+      : hud.loreOverlay.loreId && hud.loreOverlay.loreId in t.lore
+        ? t.lore[hud.loreOverlay.loreId as LoreId]
+        : { title: hud.loreOverlay.title, text: hud.loreOverlay.text }
     : null;
 
   const lastDefeatBossLocalized = hud.lastDefeatBossId
@@ -506,30 +581,56 @@ function AppContent() {
       )}
 
       {/* True Ending sequence (triggered by sitting on the Ancient Throne after all 12 guardians fall) */}
-      {hud.screenState === 'ending' && introMode === null && (
+      {hud.screenState === 'ending' && introMode === null && !endingPreviewOpen && (
         <FinalEndingOverlay
           t={t}
           locale={locale}
           isCJK={isCJK}
           completionTimeSeconds={hud.elapsedSeconds}
           deaths={hud.deaths}
+          immortalUsed={hud.immortalUsedInRun || hud.immortalMode}
           initialTime={demoTimeOffset}
           onEndingReachedComplete={() => engineRef.current?.markEndingCompleted()}
-          onReturnToTitle={() => engineRef.current?.returnToTitle()}
-          onNewJourney={() => handleNewGameClick(true)}
+          onReturnToTitle={() => {
+            engineRef.current?.markEndingCompleted();
+            engineRef.current?.returnToTitle();
+          }}
+          onNewJourney={() => {
+            engineRef.current?.markEndingCompleted();
+            handleNewGameClick(true);
+          }}
           onOpenRanking={handleOpenRanking}
         />
       )}
 
-      {/* Global Completion-Time Ranking Modal */}
-      {rankingOpen && (
-        <RankingModal
+      {/* True Ending Cinematic Replay (from Encyclopedia) */}
+      {endingPreviewOpen && introMode === null && (
+        <FinalEndingOverlay
           t={t}
           locale={locale}
           isCJK={isCJK}
-          initialTab={rankingInitialTab}
-          highlightEntryId={rankingHighlightId}
-          onClose={() => setRankingOpen(false)}
+          completionTimeSeconds={0}
+          deaths={0}
+          replayMode
+          onCloseReplay={() => setEndingPreviewOpen(false)}
+          onEndingReachedComplete={() => {}}
+          onReturnToTitle={() => setEndingPreviewOpen(false)}
+          onNewJourney={() => setEndingPreviewOpen(false)}
+          onOpenRanking={() => {}}
+        />
+      )}
+
+      {/* Post-Game Encyclopedia Modal (All Lore + Mastery Seals + Intro & Ending Cinematics) */}
+      {encyclopediaOpen && introMode === null && !endingPreviewOpen && (
+        <EncyclopediaModal
+          t={t}
+          isCJK={isCJK}
+          unlockedAchievements={hud.unlockedAchievements}
+          activeTab={encyclopediaTab}
+          onTabChange={setEncyclopediaTab}
+          onClose={() => setEncyclopediaOpen(false)}
+          onWatchIntro={() => setIntroMode('encyclopedia-preview')}
+          onWatchEnding={() => setEndingPreviewOpen(true)}
         />
       )}
 
@@ -627,7 +728,7 @@ function AppContent() {
       )}
 
       {/* BESPOKE ANIMATED DARK-FANTASY MAIN MENU */}
-      {hud.screenState === 'title' && introMode === null && (
+      {hud.screenState === 'title' && introMode === null && !endingPreviewOpen && (
         <MainMenu
           t={t}
           locale={locale}
@@ -636,6 +737,7 @@ function AppContent() {
           isPortrait={device.isPortrait}
           touchControlsEnabled={touchControlsEnabled}
           hasSaveData={hud.hasSaveData}
+          postGameUnlocked={hud.postGameUnlocked}
           savedBossesDefeated={hud.defeatedBosses.length}
           isFullscreen={ui.isFullscreen}
           fullscreenSupported={ui.fullscreenSupported}
@@ -645,7 +747,11 @@ function AppContent() {
           }}
           onContinue={handleContinueClick}
           onNewGame={() => handleNewGameClick(false)}
+          onOpenBossRush={() => engineRef.current?.openBossRushFromMenu()}
+          onOpenEncyclopedia={() => setEncyclopediaOpen(true)}
           onOpenRanking={() => handleOpenRanking()}
+          onOpenControls={() => setControlsOpen(true)}
+          onOpenSupport={() => setSupportOpen(true)}
         />
       )}
 
@@ -722,6 +828,15 @@ function AppContent() {
                   <span className="text-[#ffe082]">
                     {formatSplitTimeMs(Math.round(hud.bossRush.elapsedSeconds * 1000))}
                   </span>
+                </div>
+              ) : hud.bossRush.inTemple ? (
+                <div
+                  data-testid="boss-rush-temple-hud"
+                  className="flex items-center gap-2 border-l border-[#e6c373]/55 pl-2.5 font-mono-hud text-[11px] tracking-[0.1em]"
+                >
+                  <span className="font-display text-[#ff9f6e] uppercase">{t.hud.bossRushLabel}</span>
+                  <span className="text-[#d6cbb8] hidden sm:inline">{t.bossRush.templeHudBadge}</span>
+                  <span className="text-[#ffe082]/85">00:00.0</span>
                 </div>
               ) : (
                 <>
@@ -839,6 +954,54 @@ function AppContent() {
               </div>
             )}
 
+            {hud.bossRush.lastSplitDelta && (
+              <div
+                data-testid="boss-rush-split-delta"
+                className="flex items-center gap-2 px-3.5 py-1 border border-[#e6c373]/45 bg-[#090d16]/88 font-mono-hud text-xs shadow-[0_6px_20px_rgba(0,0,0,0.65)]"
+                style={{ opacity: hud.bossRush.lastSplitDelta.alpha }}
+              >
+                <span className="text-[#f4ecdc]">
+                  {formatSplitTimeMs(hud.bossRush.lastSplitDelta.splitMs)}
+                </span>
+                {hud.bossRush.lastSplitDelta.deltaMs !== null ? (
+                  <span
+                    className={
+                      hud.bossRush.lastSplitDelta.deltaMs <= 0
+                        ? 'text-[#ffe082] font-semibold'
+                        : 'text-[#f28590]'
+                    }
+                  >
+                    {hud.bossRush.lastSplitDelta.deltaMs <= 0 ? '-' : '+'}
+                    {(Math.abs(hud.bossRush.lastSplitDelta.deltaMs) / 1000).toFixed(1)}s
+                  </span>
+                ) : (
+                  <span className="text-[#ffe082] font-semibold">
+                    {t.bossRush.splitPbBadge}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {hud.achievementToast && isAchievementId(hud.achievementToast.id) && (
+              <div
+                data-testid="achievement-unlock-toast"
+                className="flex items-center gap-2.5 px-4 py-1.5 border border-[#e6c373]/65 bg-[#0b0f18]/92 shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
+                style={{ opacity: hud.achievementToast.alpha }}
+              >
+                <svg viewBox="0 0 18 18" className="w-4 h-4 shrink-0" aria-hidden="true">
+                  <polygon points="9,1.5 16.5,9 9,16.5 1.5,9" fill="#e6c373" stroke="#fff6de" strokeWidth="1.2" />
+                </svg>
+                <div className="text-left">
+                  <p className="font-mono-hud text-[9px] tracking-[0.18em] uppercase text-[#e6c373]">
+                    {t.encyclopedia.achievementUnlockedToast}
+                  </p>
+                  <p className="font-display text-xs tracking-[0.14em] uppercase text-[#fff5dc]">
+                    {t.encyclopedia.achievements[hud.achievementToast.id].title}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {hud.sealedPassageHint && !hud.activeBoss && !hud.passageBanner && (
               <div
                 key={`sh-${locale}-${hud.sealedPassageHint.passageId}`}
@@ -885,32 +1048,47 @@ function AppContent() {
                     : 'font-mono-hud text-xs tracking-[0.14em] text-[#e6dfd1] text-shadow-eclipse'
                 }
               >
-                {hud.interactTargetKind === 'throne'
-                  ? hud.gamepadActive
-                    ? t.hud.interactSitGamepad
-                    : t.hud.interactSit
-                  : hud.interactTargetKind === 'boss_rush'
+                {replaceBracketedKeyPrompt(
+                  hud.interactTargetKind === 'throne'
                     ? hud.gamepadActive
-                      ? t.hud.interactBossRushGamepad
-                      : t.hud.interactBossRush
-                    : hud.interactTargetKind === 'journal'
+                      ? t.hud.interactSitGamepad
+                      : t.hud.interactSit
+                    : hud.interactTargetKind === 'boss_rush'
                       ? hud.gamepadActive
-                        ? t.hud.interactJournalGamepad
-                        : t.hud.interactJournal
-                      : hud.interactTargetKind === 'memorial'
+                        ? t.hud.interactBossRushGamepad
+                        : t.hud.interactBossRush
+                      : hud.interactTargetKind === 'journal'
                         ? hud.gamepadActive
-                          ? t.hud.interactMemorialGamepad
-                          : t.hud.interactMemorial
-                        : hud.gamepadActive
-                          ? t.hud.interactReadGamepad
-                          : t.hud.interactRead}
+                          ? t.hud.interactJournalGamepad
+                          : t.hud.interactJournal
+                        : hud.interactTargetKind === 'memorial'
+                          ? hud.gamepadActive
+                            ? t.hud.interactMemorialGamepad
+                            : t.hud.interactMemorial
+                          : hud.gamepadActive
+                            ? t.hud.interactReadGamepad
+                            : t.hud.interactRead,
+                  hud.gamepadActive
+                    ? formatGamepadButtonLabel(controlConfig.gamepad.interact)
+                    : formatKeyCodeLabel(controlConfig.keyboard.interact, {
+                        mouseLeft: t.controlsConfig.mouseLeft,
+                        mouseRight: t.controlsConfig.mouseRight,
+                        mouseMiddle: t.controlsConfig.mouseMiddle,
+                        space: t.controlsConfig.spaceKey,
+                      })
+                )}
               </span>
             )}
 
             {loreText && (
               <div
                 key={`lore-${locale}-${hud.loreOverlay?.loreId ?? 'custom'}`}
-                className="animate-locale-swap px-7 py-4 text-center max-w-lg bg-[#0b0e14]/92 border-t border-b border-[#e6c373]/50 shadow-[0_12px_36px_rgba(0,0,0,0.68)]"
+                data-testid="lore-overlay"
+                className={
+                  touchControlsEnabled && !device.isPortrait
+                    ? 'animate-locale-swap fixed top-14 left-1/2 -translate-x-1/2 z-30 w-[min(90vw,440px)] px-5 py-2.5 text-center bg-[#0b0e14]/94 border-t border-b border-[#e6c373]/55 shadow-[0_12px_36px_rgba(0,0,0,0.72)]'
+                    : 'animate-locale-swap px-6 sm:px-7 py-3.5 sm:py-4 text-center max-w-[min(92vw,32rem)] bg-[#0b0e14]/92 border-t border-b border-[#e6c373]/50 shadow-[0_12px_36px_rgba(0,0,0,0.68)]'
+                }
                 style={{
                   opacity: hud.loreOverlay
                     ? Math.min(1, hud.loreOverlay.timer * 1.8)
@@ -918,11 +1096,11 @@ function AppContent() {
                 }}
               >
                 <p
-                  className={`font-display text-[11px] ${isCJK ? 'tracking-[0.26em]' : 'tracking-[0.24em]'} text-[#e6c373] mb-2 uppercase`}
+                  className={`font-display text-[11px] ${isCJK ? 'tracking-[0.26em]' : 'tracking-[0.24em]'} text-[#e6c373] mb-1.5 uppercase`}
                 >
                   {loreText.title}
                 </p>
-                <p className="text-[15px] sm:text-base leading-relaxed italic text-[#ede6d6]">
+                <p className="text-[13px] sm:text-base leading-relaxed italic text-[#ede6d6]">
                   {loreText.text}
                 </p>
               </div>
@@ -985,6 +1163,8 @@ function AppContent() {
                 : null
             }
             isPortrait={device.isPortrait}
+            touchLayout={controlConfig.touch}
+            resetTrigger={hud.loreOverlay ? (hud.loreOverlay.loreId ?? hud.loreOverlay.title) : ''}
             getDrawCharge={() => engineRef.current?.getDrawCharge() ?? 0}
             onMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
             onStartDraw={(angle) => engineRef.current?.touchStartDraw(angle)}
@@ -1073,28 +1253,52 @@ function AppContent() {
         />
       )}
 
-      {/* TOMB MEMORY JOURNAL MODAL (Memorials + Lore + Quick Rematch) */}
-      {hud.journalOverlayOpen && introMode === null && (
-        <MemoryJournalModal
-          t={t}
-          isCJK={isCJK}
-          defeatedBosses={hud.defeatedBosses}
-          discoveredLoreIds={hud.discoveredLoreIds}
-          onClose={() => engineRef.current?.closeJournalOverlay()}
-          onRematch={(bossId) => engineRef.current?.startBossRematch(bossId)}
-        />
-      )}
-
-      {/* BOSS RUSH ALTAR & VICTORY MODAL */}
-      {hud.bossRushModalOpen && introMode === null && (
-        <BossRushModal
+      {/* Global Completion-Time Ranking Modal (stacked above BossRushModal & Ending) */}
+      {rankingOpen && (
+        <RankingModal
           t={t}
           locale={locale}
           isCJK={isCJK}
-          bossRush={hud.bossRush}
-          onStart={() => engineRef.current?.startBossRush()}
-          onClose={() => engineRef.current?.closeBossRushModal()}
-          onOpenBossRushRanking={(highlightId) => handleOpenRanking(highlightId, 'boss-rush')}
+          initialTab={rankingInitialTab}
+          highlightEntryId={rankingHighlightId}
+          onClose={() => setRankingOpen(false)}
+        />
+      )}
+
+      {/* Controls Configuration Modal (PC / Gamepad / Touch) */}
+      {controlsOpen && !touchEditorOpen && (
+        <ControlsModal
+          t={t}
+          isCJK={isCJK}
+          isMobile={device.isMobile}
+          isPortrait={device.isPortrait}
+          config={controlConfig}
+          touchControlsEnabled={touchControlsEnabled}
+          onChangeConfig={setControlConfig}
+          onToggleTouchControls={() => setTouchControlsEnabled((prev) => !prev)}
+          onOpenTouchEditor={() => setTouchEditorOpen(true)}
+          onClose={() => setControlsOpen(false)}
+        />
+      )}
+
+      {/* Full-Screen Visual Touch Layout Drag & Resize Editor */}
+      {touchEditorOpen && (
+        <TouchLayoutEditor
+          t={t}
+          config={controlConfig}
+          isPortrait={device.isPortrait}
+          onChange={setControlConfig}
+          onClose={() => setTouchEditorOpen(false)}
+        />
+      )}
+
+      {/* Creator Support Modal (Pix + Ko-fi) */}
+      {supportOpen && (
+        <SupportModal
+          t={t}
+          locale={locale}
+          isCJK={isCJK}
+          onClose={() => setSupportOpen(false)}
         />
       )}
 
@@ -1305,21 +1509,31 @@ function AppContent() {
                   </button>
                 </div>
 
-                {/* Compact Controls Reference */}
+                {/* Compact Controls Reference + Remap Button */}
                 <div
-                  className="w-full border border-[#d6c39c]/18 bg-[#0b0e14]/65 px-3.5 py-2 [@media(max-height:460px)]:px-2.5 [@media(max-height:460px)]:py-1.5 flex-1"
+                  className="w-full border border-[#d6c39c]/18 bg-[#0b0e14]/65 px-3.5 py-2 [@media(max-height:460px)]:px-2.5 [@media(max-height:460px)]:py-1.5 flex-1 flex flex-col justify-between gap-2"
                   data-testid="pause-controls-summary"
                 >
-                  <p className="font-mono-hud text-[9px] tracking-[0.2em] uppercase text-[#9c927f] mb-0.5">
-                    {t.menu.controlsSummaryTitle}
-                  </p>
-                  <p className="text-[10.5px] [@media(max-height:460px)]:text-[10px] leading-snug text-[#cfc6b4]">
-                    {touchControlsEnabled
-                      ? t.menu.controlsTouch
-                      : hud.gamepadActive
-                        ? t.menu.controlsGamepad
-                        : t.menu.controlsDesktop}
-                  </p>
+                  <div>
+                    <p className="font-mono-hud text-[9px] tracking-[0.2em] uppercase text-[#9c927f] mb-0.5">
+                      {t.menu.controlsSummaryTitle}
+                    </p>
+                    <p className="text-[10.5px] [@media(max-height:460px)]:text-[10px] leading-snug text-[#cfc6b4]">
+                      {touchControlsEnabled
+                        ? t.menu.controlsTouch
+                        : hud.gamepadActive
+                          ? t.menu.controlsGamepad
+                          : t.menu.controlsDesktop}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="pause-configure-controls-btn"
+                    onClick={() => setControlsOpen(true)}
+                    className="w-full py-1.5 px-2.5 font-display text-[10px] tracking-[0.16em] uppercase border border-[#e6c373]/60 bg-[#e6c373]/10 text-[#ffeec0] hover:bg-[#e6c373]/24 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {t.menu.configureControls}
+                  </button>
                 </div>
               </div>
             </div>
@@ -1359,7 +1573,10 @@ function AppContent() {
               {(confirmModal.kind === 'new-game'
                 ? t.menu.confirmNewGameBody
                 : t.menu.confirmRestartBody
-              ).replace('{count}', String(hud.defeatedBosses.length))}
+              ).replace(
+                '{count}',
+                String(hud.bossRush.active ? hud.bossRush.bossIndex : hud.defeatedBosses.length)
+              )}
             </p>
             <div className="w-full flex items-center gap-2.5 pt-1">
               <button
@@ -1479,13 +1696,27 @@ function AppContent() {
               >
                 {t.menu.tryAgain}
               </button>
+              {hud.bossRush.active && (
+                <button
+                  type="button"
+                  data-testid="retry-boss-rush-full-btn"
+                  onClick={() => engineRef.current?.restartBossRushFromScratch()}
+                  className="w-full py-2.5 font-display text-xs tracking-[0.2em] uppercase border border-[#ff8e59]/68 bg-[#d94d38]/18 text-[#ffedd9] hover:bg-[#d94d38]/30 transition-colors cursor-pointer"
+                >
+                  {t.bossRush.restartRunButton}
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="return-tomb-btn"
                 onClick={() => engineRef.current?.returnToTomb()}
                 className="w-full py-3 font-display text-xs tracking-[0.22em] uppercase border border-[#d6c39c]/36 bg-[#131722]/85 text-[#dfd6c3] hover:border-[#e6c373]/72 hover:text-[#fff2cc] transition-colors cursor-pointer"
               >
-                {hud.bossRush.active ? t.bossRush.exitBossRush : t.menu.returnToTomb}
+                {hud.bossRush.active
+                  ? hud.bossRush.launchedFromMenu
+                    ? t.bossRush.returnToTemple
+                    : t.bossRush.exitBossRush
+                  : t.menu.returnToTomb}
               </button>
             </div>
           </div>

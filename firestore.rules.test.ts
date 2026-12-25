@@ -3,15 +3,10 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 /**
- * Security rules & Dirty Dozen contract tests verifying that firestore.rules
+ * Security rules & adversarial contract tests verifying that firestore.rules
  * and firebase-blueprint.json strictly enforce every invariant in security_spec.md
- * for both /leaderboard and /boss_rush_leaderboard.
+ * for both anonymous /leaderboard and /boss_rush_leaderboard collections.
  */
-
-interface SimulatedAuth {
-  uid: string;
-  emailVerified: boolean;
-}
 
 interface SimulatedPayload {
   [key: string]: unknown;
@@ -24,7 +19,6 @@ const REQUIRED_KEYS = [
   'countryCode',
   'completionTimeSeconds',
   'deaths',
-  'userId',
   'createdAt',
 ];
 const BOSS_RUSH_REQUIRED_KEYS = [
@@ -33,7 +27,6 @@ const BOSS_RUSH_REQUIRED_KEYS = [
   'totalTimeMs',
   'bossTimesMs',
   'deaths',
-  'userId',
   'createdAt',
 ];
 const ALL_BOSS_KEYS = [
@@ -52,12 +45,10 @@ const ALL_BOSS_KEYS = [
 ] as const;
 
 function evaluateCreateRule(
-  auth: SimulatedAuth | null,
   entryId: string,
   data: SimulatedPayload,
   serverTimeSentinel: symbol
 ): boolean {
-  if (!auth || !auth.emailVerified) return false;
   if (typeof entryId !== 'string' || entryId.length < 1 || entryId.length > 128 || !VALID_ID.test(entryId)) {
     return false;
   }
@@ -88,13 +79,6 @@ function evaluateCreateRule(
   ) {
     return false;
   }
-  if (
-    typeof data.userId !== 'string' ||
-    data.userId !== auth.uid ||
-    !VALID_ID.test(data.userId)
-  ) {
-    return false;
-  }
   if (data.createdAt !== serverTimeSentinel) {
     return false;
   }
@@ -102,12 +86,10 @@ function evaluateCreateRule(
 }
 
 function evaluateBossRushCreateRule(
-  auth: SimulatedAuth | null,
   entryId: string,
   data: SimulatedPayload,
   serverTimeSentinel: symbol
 ): boolean {
-  if (!auth || !auth.emailVerified) return false;
   if (typeof entryId !== 'string' || entryId.length < 1 || entryId.length > 128 || !VALID_ID.test(entryId)) {
     return false;
   }
@@ -150,27 +132,21 @@ function evaluateBossRushCreateRule(
   ) {
     return false;
   }
-  if (
-    typeof data.userId !== 'string' ||
-    data.userId !== auth.uid ||
-    !VALID_ID.test(data.userId)
-  ) {
-    return false;
-  }
   if (data.createdAt !== serverTimeSentinel) {
     return false;
   }
   return true;
 }
 
-test('firestore.rules enforces all 8 pillars and rejects all Dirty Dozen adversarial payloads', () => {
+test('firestore.rules enforces anonymous schema invariants and rejects all adversarial payloads', () => {
   const rulesText = fs.readFileSync('firestore.rules', 'utf8');
   const blueprint = JSON.parse(fs.readFileSync('firebase-blueprint.json', 'utf8'));
 
   // Structural assertions on production firestore.rules
   assert.match(rulesText, /rules_version\s*=\s*'2'/);
   assert.match(rulesText, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
-  assert.match(rulesText, /request\.auth\.token\.email_verified\s*==\s*true/);
+  assert.doesNotMatch(rulesText, /request\.auth/);
+  assert.doesNotMatch(rulesText, /'userId'/);
   assert.match(rulesText, /isValidId\(entryId\)/);
   assert.match(rulesText, /isValidLeaderboardEntry\(incoming\(\)\)/);
   assert.match(rulesText, /isValidBossRushEntry\(incoming\(\)\)/);
@@ -179,42 +155,41 @@ test('firestore.rules enforces all 8 pillars and rejects all Dirty Dozen adversa
   assert.match(rulesText, /allow update, delete:\s*if\s+false;/);
   assert.match(rulesText, /data\.createdAt\s*==\s*request\.time/);
 
-  // Blueprint synchronicity
+  // Blueprint synchronicity (no userId stored)
   const schema = blueprint.entities.LeaderboardEntry;
   assert.equal(schema.properties.playerName.minLength, 2);
   assert.equal(schema.properties.playerName.maxLength, 24);
   assert.equal(schema.properties.countryCode.pattern, '^[A-Z]{2}$');
+  assert.equal(schema.properties.userId, undefined);
   assert.ok(blueprint.entities.BossRushLeaderboardEntry);
+  assert.equal(blueprint.entities.BossRushLeaderboardEntry.properties.userId, undefined);
   assert.ok(blueprint.firestore['/boss_rush_leaderboard/{entryId}']);
 
   const SERVER_TIME = Symbol('request.time');
-  const validAuth: SimulatedAuth = { uid: 'user_abc123', emailVerified: true };
   const validPayload: SimulatedPayload = {
     playerName: 'Arqueiro',
     countryCode: 'BR',
     completionTimeSeconds: 428,
     deaths: 3,
-    userId: 'user_abc123',
     createdAt: SERVER_TIME,
   };
 
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', validPayload, SERVER_TIME), true);
+  assert.equal(evaluateCreateRule('run_01', validPayload, SERVER_TIME), true);
 
-  // Dirty Dozen — campaign leaderboard
-  assert.equal(evaluateCreateRule(null, 'run_01', validPayload, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule({ uid: 'user_abc123', emailVerified: false }, 'run_01', validPayload, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', { ...validPayload, userId: 'other_user' }, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', { ...validPayload, isAdmin: true }, SERVER_TIME), false);
+  // Adversarial payloads — campaign leaderboard
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, userId: 'injected' }, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, isAdmin: true }, SERVER_TIME), false);
   const { countryCode: _omit, ...missingCountry } = validPayload;
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', missingCountry, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', { ...validPayload, playerName: 'A' }, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', { ...validPayload, playerName: 'X'.repeat(500) }, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', { ...validPayload, countryCode: 'br' }, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', { ...validPayload, completionTimeSeconds: 0 }, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'run_01', { ...validPayload, createdAt: '2026-01-01T00:00:00Z' }, SERVER_TIME), false);
-  assert.equal(evaluateCreateRule(validAuth, 'bad$id/inject', validPayload, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', missingCountry, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, playerName: 'A' }, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, playerName: 'X'.repeat(500) }, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, countryCode: 'br' }, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, completionTimeSeconds: 0 }, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, deaths: -1 }, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('run_01', { ...validPayload, createdAt: '2026-01-01T00:00:00Z' }, SERVER_TIME), false);
+  assert.equal(evaluateCreateRule('bad$id/inject', validPayload, SERVER_TIME), false);
 
-  // Dirty Dozen — Boss Rush leaderboard with per-boss splits
+  // Adversarial payloads — Boss Rush leaderboard with per-boss splits
   const validBossTimes: Record<string, number> = {};
   for (const key of ALL_BOSS_KEYS) validBossTimes[key] = 18500;
   const validBossRushPayload: SimulatedPayload = {
@@ -223,18 +198,14 @@ test('firestore.rules enforces all 8 pillars and rejects all Dirty Dozen adversa
     totalTimeMs: 18500 * 12,
     bossTimesMs: validBossTimes,
     deaths: 0,
-    userId: 'user_abc123',
     createdAt: SERVER_TIME,
   };
 
-  assert.equal(evaluateBossRushCreateRule(validAuth, 'br_01', validBossRushPayload, SERVER_TIME), true);
-  assert.equal(evaluateBossRushCreateRule(null, 'br_01', validBossRushPayload, SERVER_TIME), false);
-  assert.equal(evaluateBossRushCreateRule({ uid: 'user_abc123', emailVerified: false }, 'br_01', validBossRushPayload, SERVER_TIME), false);
-  assert.equal(evaluateBossRushCreateRule(validAuth, 'br_01', { ...validBossRushPayload, userId: 'spoof' }, SERVER_TIME), false);
-  assert.equal(evaluateBossRushCreateRule(validAuth, 'br_01', { ...validBossRushPayload, shadow: 1 }, SERVER_TIME), false);
+  assert.equal(evaluateBossRushCreateRule('br_01', validBossRushPayload, SERVER_TIME), true);
+  assert.equal(evaluateBossRushCreateRule('br_01', { ...validBossRushPayload, userId: 'spoof' }, SERVER_TIME), false);
+  assert.equal(evaluateBossRushCreateRule('br_01', { ...validBossRushPayload, shadow: 1 }, SERVER_TIME), false);
   assert.equal(
     evaluateBossRushCreateRule(
-      validAuth,
       'br_01',
       { ...validBossRushPayload, bossTimesMs: { ...validBossTimes, extra_boss: 1000 } },
       SERVER_TIME
@@ -243,19 +214,18 @@ test('firestore.rules enforces all 8 pillars and rejects all Dirty Dozen adversa
   );
   const { guardian: _dropBoss, ...missingBoss } = validBossTimes;
   assert.equal(
-    evaluateBossRushCreateRule(validAuth, 'br_01', { ...validBossRushPayload, bossTimesMs: missingBoss }, SERVER_TIME),
+    evaluateBossRushCreateRule('br_01', { ...validBossRushPayload, bossTimesMs: missingBoss }, SERVER_TIME),
     false
   );
   assert.equal(
     evaluateBossRushCreateRule(
-      validAuth,
       'br_01',
       { ...validBossRushPayload, bossTimesMs: { ...validBossTimes, guardian: 50 } },
       SERVER_TIME
     ),
     false
   );
-  assert.equal(evaluateBossRushCreateRule(validAuth, 'br_01', { ...validBossRushPayload, totalTimeMs: 500 }, SERVER_TIME), false);
-  assert.equal(evaluateBossRushCreateRule(validAuth, 'br_01', { ...validBossRushPayload, createdAt: 12345 }, SERVER_TIME), false);
-  assert.equal(evaluateBossRushCreateRule(validAuth, 'bad/id', validBossRushPayload, SERVER_TIME), false);
+  assert.equal(evaluateBossRushCreateRule('br_01', { ...validBossRushPayload, totalTimeMs: 500 }, SERVER_TIME), false);
+  assert.equal(evaluateBossRushCreateRule('br_01', { ...validBossRushPayload, createdAt: 12345 }, SERVER_TIME), false);
+  assert.equal(evaluateBossRushCreateRule('bad/id', validBossRushPayload, SERVER_TIME), false);
 });

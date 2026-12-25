@@ -181,6 +181,14 @@ export function buildRouteToThroneFrom(playerX: number, playerY: number): Vec2[]
  * once all 12 elemental guardians have fallen.
  */
 export function stepWorldDrainAndGuidingLight(state: GameState, dt: number): void {
+  // Boss Rush (including the Preparation Temple) always runs in a vibrant, colored world without the Throne guiding wisp
+  if (state.bossRush.active || state.bossRush.completed || state.bossRush.inTemple) {
+    state.guidingLight.active = false;
+    state.guidingLight.alpha = 0;
+    state.guidingLight.trail = [];
+    return;
+  }
+
   const allDefeated = state.defeatedBosses.length >= ALL_BOSS_IDS.length;
 
   if (!allDefeated) {

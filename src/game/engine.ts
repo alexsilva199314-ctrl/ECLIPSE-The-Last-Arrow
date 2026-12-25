@@ -1,14 +1,27 @@
 import { DynamicAudioSystem } from './audio/DynamicAudioSystem';
 import type { MusicContext } from './audio/MusicManager';
+import { unlockMasterySeal } from './bosses';
+import {
+  loadControlConfig,
+  mouseButtonToCode,
+  KEYBOARD_ACTION_ORDER,
+  type ControlConfig,
+} from './controls/ControlConfig';
 import { NarrativeManager } from './narrative/NarrativeManager';
 import {
   ALL_BOSS_IDS,
   computeUnlockedPassages,
 } from './progression/ElementalProgressionManager';
+import {
+  loadUnlockedAchievements,
+  saveUnlockedAchievements,
+  type AchievementId,
+} from './progression/MasterySeals';
 import { computeCanvasProjection, PixelRenderer, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from './renderer';
 import {
   buildHudSnapshot,
   createInitialGameState,
+  enterBossRushTemple,
   killPlayer,
   resetForRetry,
   resetFullRun,
@@ -31,6 +44,7 @@ import { initializeGuidingLightForState } from './worldDrain';
 
 const BEST_TIME_STORAGE_KEY = 'eclipse_last_arrow_best_time_v1';
 const BOSS_RUSH_BEST_TIME_STORAGE_KEY = 'eclipse_boss_rush_best_v1';
+const BOSS_RUSH_BEST_SPLITS_STORAGE_KEY = 'eclipse_last_arrow_boss_rush_splits_v1';
 
 function readStoredBestTime(): number | null {
   try {
@@ -70,6 +84,32 @@ function writeStoredBossRushBestTime(seconds: number): void {
   }
 }
 
+function readStoredBossRushBestSplits(): Partial<Record<BossId, number>> {
+  try {
+    const raw = window.localStorage.getItem(BOSS_RUSH_BEST_SPLITS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: Partial<Record<BossId, number>> = {};
+    for (const id of ALL_BOSS_IDS) {
+      const val = parsed?.[id];
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 100) {
+        clean[id] = Math.round(val);
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredBossRushBestSplits(splits: Partial<Record<BossId, number>>): void {
+  try {
+    window.localStorage.setItem(BOSS_RUSH_BEST_SPLITS_STORAGE_KEY, JSON.stringify(splits));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export class GameEngine {
   private canvas: HTMLCanvasElement;
   private container: HTMLElement;
@@ -91,6 +131,7 @@ export class GameEngine {
   private resizeObserver: ResizeObserver;
   private destroyed = false;
   private introActive = false;
+  private endingPreviewActive = false;
   private uiModalOpen = false;
   private mobileMode = false;
   private immortalMode = false;
@@ -102,6 +143,7 @@ export class GameEngine {
   private gpPrevInteract = false;
   private gpPrevPause = false;
   private gamepadActive = false;
+  private controlConfig: ControlConfig = loadControlConfig();
 
   constructor(
     container: HTMLElement,
@@ -168,22 +210,32 @@ export class GameEngine {
       validDemoDeath !== null ||
       validDemoBoss !== null ||
       validDemoMemorial !== null;
+    const demoPostGame = urlParams?.get('demo_postgame') === '1';
     this.state = createInitialGameState(
       readStoredBestTime(),
       startImmediately,
-      readStoredBossRushBestTime()
+      readStoredBossRushBestTime(),
+      readStoredBossRushBestSplits(),
+      loadUnlockedAchievements()
     );
+    if (demoPostGame) {
+      this.narrative.markEndingCompleted();
+      this.state.endingCompleted = true;
+      this.state.postGameUnlocked = true;
+    }
     if (demoEnding) {
       this.applyCompletedDemoState('throne');
       this.state.screenState = 'ending';
     } else if (demoJournal) {
       this.applyCompletedDemoState('hub');
       this.state.endingCompleted = true;
+      this.state.postGameUnlocked = true;
       this.state.discoveredLoreIds = ['sanctuary_altar', 'tomb_statue', 'temple_inscription'];
       this.state.journalOverlayOpen = true;
     } else if (demoBossRush || demoBossRushVictory) {
       this.applyCompletedDemoState('hub');
       this.state.endingCompleted = true;
+      this.state.postGameUnlocked = true;
       this.state.bossRushModalOpen = true;
       if (demoBossRushVictory) {
         const sampleSplits: Partial<Record<BossId, number>> = {
@@ -295,7 +347,7 @@ export class GameEngine {
         biomeId: 'throne',
         name: 'Throne of the Eclipse',
         subtitle: 'Above the Silent World',
-        timer: 3.6,
+        timer: 3.1,
       };
       this.state.interactThrone = true;
       initializeGuidingLightForState(this.state, 1);
@@ -430,11 +482,13 @@ export class GameEngine {
   private hydrateNarrativeIntoState(): void {
     this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
     this.state.endingCompleted = this.narrative.hasCompletedEnding();
+    this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     const savedDefeated = this.narrative.getDefeatedBosses();
     const savedMemorials = this.narrative.getMemorialPositions();
     if (this.narrative.hasSaveData()) {
       this.state.deaths = this.narrative.getSavedDeaths();
       this.state.elapsedRunTime = this.narrative.getSavedElapsedSeconds();
+      this.state.immortalUsedInRun = this.narrative.getImmortalUsedInRun() || this.immortalMode;
     }
     if (savedDefeated.length > 0) {
       this.state.defeatedBosses = [...savedDefeated];
@@ -466,6 +520,16 @@ export class GameEngine {
   }
 
   private persistNarrativeDiff(): void {
+    // Boss Rush, Rematch, and already-completed campaign runs must NEVER alter or re-activate the campaign save
+    if (
+      this.state.bossRush.active ||
+      this.state.bossRush.completed ||
+      this.state.bossRush.inTemple ||
+      this.state.rematchBossId !== null ||
+      this.state.endingCompleted
+    ) {
+      return;
+    }
     for (const loreId of this.state.discoveredLoreIds) {
       this.narrative.discoverLore(loreId);
     }
@@ -483,20 +547,26 @@ export class GameEngine {
       this.narrative.markWorldDrainCompleted();
     }
     if (
-      !this.state.bossRush.active &&
-      !this.state.bossRush.completed &&
-      this.state.rematchBossId === null &&
-      (this.state.screenState === 'playing' ||
-        this.state.screenState === 'paused' ||
-        this.state.screenState === 'gameover')
+      this.state.screenState === 'playing' ||
+      this.state.screenState === 'paused' ||
+      this.state.screenState === 'gameover'
     ) {
+      if (this.state.immortalUsedInRun) {
+        this.narrative.markImmortalUsedInRun();
+      }
       this.narrative.updateRunStats(this.state.deaths, this.state.elapsedRunTime);
     }
   }
 
   public markEndingCompleted(): void {
     this.state.endingCompleted = true;
+    this.state.postGameUnlocked = true;
     this.narrative.markEndingCompleted();
+    unlockMasterySeal(this.state, 'first_eclipse');
+    if (!this.state.immortalUsedInRun && !this.state.immortalMode && this.state.deaths === 0) {
+      unlockMasterySeal(this.state, 'deathless_campaign');
+    }
+    saveUnlockedAchievements(this.state.unlockedAchievements as AchievementId[]);
     this.emitHud(true);
   }
 
@@ -510,6 +580,14 @@ export class GameEngine {
 
   public setIntroActive(active: boolean): void {
     this.introActive = active;
+    if (active) {
+      this.audio.unlock();
+      this.clearHeldInputs();
+    }
+  }
+
+  public setEndingPreviewActive(active: boolean): void {
+    this.endingPreviewActive = active;
     if (active) {
       this.audio.unlock();
       this.clearHeldInputs();
@@ -539,26 +617,76 @@ export class GameEngine {
     this.canvas.focus({ preventScroll: true });
   }
 
-  public closeBossRushModal(): void {
-    if (!this.state.bossRushModalOpen) return;
-    const wasCompleted = this.state.bossRush.completed;
-    this.state.bossRushModalOpen = false;
-    if (wasCompleted) {
-      returnToTomb(this.state, this.world);
-    }
+  public openBossRushFromMenu(): void {
+    if (!this.narrative.hasPostGameUnlocked() && !this.state.endingCompleted) return;
+    this.audio.unlock();
+    // Spawn into the enclosed, vibrant Boss Rush Preparation Temple (timer paused at 00:00.0)
+    // so players can freely configure touch/audio, test controls, and interact with the Altar to start.
+    this.world = createWorld();
+    const prevBest = this.state.bestTimeSeconds;
+    const prevBrBest = this.state.bossRush.bestTimeSeconds;
+    const prevSplits = this.state.bossRush.bestSplitsMs;
+    const prevAch = this.state.unlockedAchievements;
+    this.state = createInitialGameState(prevBest, true, prevBrBest, prevSplits, prevAch);
+    this.state.immortalMode = this.immortalMode;
+    this.state.endingCompleted = this.narrative.hasCompletedEnding();
+    this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
+    enterBossRushTemple(this.state, this.world, true);
     this.clearHeldInputs();
     this.syncBodyDataset();
     this.emitHud(true);
     this.canvas.focus({ preventScroll: true });
   }
 
-  public startBossRush(): void {
+  public closeBossRushModal(): void {
+    if (!this.state.bossRushModalOpen) return;
+    const wasCompleted = this.state.bossRush.completed;
+    const fromMenu = this.state.bossRush.launchedFromMenu;
+    this.state.bossRushModalOpen = false;
+    if (wasCompleted) {
+      if (fromMenu) {
+        this.returnToTitle();
+        return;
+      }
+      returnToTomb(this.state, this.world);
+    } else if (this.state.screenState === 'title') {
+      this.state.bossRush.launchedFromMenu = false;
+    }
+    this.clearHeldInputs();
+    this.syncBodyDataset();
+    this.emitHud(true);
+    if (this.state.screenState === 'playing') {
+      this.canvas.focus({ preventScroll: true });
+    }
+  }
+
+  public startBossRush(fromMenu?: boolean): void {
     this.audio.unlock();
-    startBossRush(this.state, this.world);
+    const launchedFromMenu =
+      typeof fromMenu === 'boolean'
+        ? fromMenu
+        : this.state.bossRush.launchedFromMenu || this.state.screenState === 'title';
+    if (launchedFromMenu && !this.state.bossRush.inTemple) {
+      // Fresh vibrant world for standalone Main Menu Boss Rush (never creates/overwrites campaign save)
+      this.world = createWorld();
+      const prevBest = this.state.bestTimeSeconds;
+      const prevBrBest = this.state.bossRush.bestTimeSeconds;
+      const prevSplits = this.state.bossRush.bestSplitsMs;
+      const prevAch = this.state.unlockedAchievements;
+      this.state = createInitialGameState(prevBest, true, prevBrBest, prevSplits, prevAch);
+      this.state.immortalMode = this.immortalMode;
+      this.state.endingCompleted = this.narrative.hasCompletedEnding();
+      this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
+    }
+    startBossRush(this.state, this.world, launchedFromMenu);
     this.clearHeldInputs();
     this.syncBodyDataset();
     this.emitHud(true);
     this.canvas.focus({ preventScroll: true });
+  }
+
+  public restartBossRushFromScratch(): void {
+    this.startBossRush(this.state.bossRush.launchedFromMenu);
   }
 
   private hasBlockingInGameOverlay(): boolean {
@@ -684,6 +812,13 @@ export class GameEngine {
   public triggerTouchInteract(): void {
     this.audio.unlock();
     if (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') return;
+    // Zero active walk/touch stick vectors immediately so interacting while moving never locks movement
+    this.input.moveX = 0;
+    this.input.moveY = 0;
+    this.input.up = false;
+    this.input.down = false;
+    this.input.left = false;
+    this.input.right = false;
     this.input.interactJustPressed = true;
   }
 
@@ -727,6 +862,10 @@ export class GameEngine {
     this.input.shootJustReleased = false;
     this.input.recallHeld = false;
     this.input.interactJustPressed = false;
+    if (this.state.arrow.state === 'charging') {
+      this.state.arrow.state = 'held';
+      this.state.player.drawCharge = 0;
+    }
   }
 
   private syncBodyDataset(): void {
@@ -747,7 +886,9 @@ export class GameEngine {
     this.state = createInitialGameState(
       this.state.bestTimeSeconds,
       true,
-      this.state.bossRush.bestTimeSeconds
+      this.state.bossRush.bestTimeSeconds,
+      this.state.bossRush.bestSplitsMs,
+      this.state.unlockedAchievements
     );
     this.state.immortalMode = this.immortalMode;
     this.hydrateNarrativeIntoState();
@@ -765,6 +906,11 @@ export class GameEngine {
     this.world = createWorld();
     this.state = resetFullRun(this.state, this.world);
     this.state.immortalMode = this.immortalMode;
+    this.state.immortalUsedInRun = this.immortalMode;
+    if (this.immortalMode) {
+      this.narrative.markImmortalUsedInRun();
+    }
+    this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
     this.clearHeldInputs();
     this.syncBodyDataset();
@@ -779,8 +925,11 @@ export class GameEngine {
       this.state = createInitialGameState(
         this.state.bestTimeSeconds,
         true,
-        this.state.bossRush.bestTimeSeconds
+        this.state.bossRush.bestTimeSeconds,
+        this.state.bossRush.bestSplitsMs,
+        this.state.unlockedAchievements
       );
+      this.state.immortalMode = this.immortalMode;
       this.hydrateNarrativeIntoState();
       this.narrative.markRunStarted();
     } else if (this.state.screenState === 'gameover') {
@@ -789,6 +938,9 @@ export class GameEngine {
       this.narrative.resetRunMemorials();
       this.world = createWorld();
       this.state = resetFullRun(this.state, this.world);
+      this.state.immortalMode = this.immortalMode;
+      this.state.immortalUsedInRun = this.immortalMode;
+      this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
       this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
     } else if (this.state.screenState === 'paused') {
       this.state.screenState = 'playing';
@@ -828,10 +980,27 @@ export class GameEngine {
 
   public restartRun(): void {
     this.audio.unlock();
+    if (this.state.bossRush.inTemple) {
+      enterBossRushTemple(this.state, this.world, this.state.bossRush.launchedFromMenu);
+      this.clearHeldInputs();
+      this.syncBodyDataset();
+      this.emitHud(true);
+      this.canvas.focus({ preventScroll: true });
+      return;
+    }
+    if (this.state.bossRush.active || this.state.bossRush.completed) {
+      this.startBossRush(this.state.bossRush.launchedFromMenu);
+      return;
+    }
     this.narrative.resetRunMemorials();
     this.world = createWorld();
     this.state = resetFullRun(this.state, this.world);
     this.state.immortalMode = this.immortalMode;
+    this.state.immortalUsedInRun = this.immortalMode;
+    if (this.immortalMode) {
+      this.narrative.markImmortalUsedInRun();
+    }
+    this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
     this.clearHeldInputs();
     this.syncBodyDataset();
@@ -842,6 +1011,19 @@ export class GameEngine {
   public setImmortalMode(enabled: boolean): void {
     this.immortalMode = enabled;
     this.state.immortalMode = enabled;
+    if (enabled) {
+      if (this.state.bossRush.active) {
+        this.state.bossRush.immortalUsed = true;
+      } else if (
+        !this.state.bossRush.inTemple &&
+        !this.state.bossRush.completed &&
+        this.state.rematchBossId === null &&
+        (this.state.screenState === 'playing' || this.state.screenState === 'paused')
+      ) {
+        this.state.immortalUsedInRun = true;
+        this.narrative.markImmortalUsedInRun();
+      }
+    }
     this.emitHud(true);
   }
 
@@ -860,6 +1042,15 @@ export class GameEngine {
   }
 
   public returnToTomb(): void {
+    if ((this.state.bossRush.active || this.state.bossRush.completed) && this.state.bossRush.launchedFromMenu) {
+      this.audio.unlock();
+      enterBossRushTemple(this.state, this.world, true);
+      this.clearHeldInputs();
+      this.syncBodyDataset();
+      this.emitHud(true);
+      this.canvas.focus({ preventScroll: true });
+      return;
+    }
     this.audio.unlock();
     returnToTomb(this.state, this.world);
     this.clearHeldInputs();
@@ -885,7 +1076,9 @@ export class GameEngine {
     this.state = createInitialGameState(
       this.state.bestTimeSeconds,
       false,
-      this.state.bossRush.bestTimeSeconds
+      this.state.bossRush.bestTimeSeconds,
+      this.state.bossRush.bestSplitsMs,
+      this.state.unlockedAchievements
     );
     this.state.immortalMode = this.immortalMode;
     this.hydrateNarrativeIntoState();
@@ -937,6 +1130,9 @@ export class GameEngine {
     if (this.introActive) {
       return { context: 'intro', bossId: null, bossPhase: 1 };
     }
+    if (this.endingPreviewActive) {
+      return { context: 'true_ending', bossId: null, bossPhase: 1 };
+    }
     const s = this.state.screenState;
     if (s === 'title') return { context: 'menu', bossId: null, bossPhase: 1 };
     if (s === 'ending') return { context: 'true_ending', bossId: null, bossPhase: 1 };
@@ -959,7 +1155,11 @@ export class GameEngine {
         return { context: 'boss_combat', bossId: b.id, bossPhase: b.phase };
       }
     }
-    if (this.state.defeatedBosses.length >= ALL_BOSS_IDS.length) {
+    if (
+      !this.state.bossRush.active &&
+      !this.state.bossRush.inTemple &&
+      this.state.defeatedBosses.length >= ALL_BOSS_IDS.length
+    ) {
       return { context: 'throne_silence', bossId: null, bossPhase: 1 };
     }
     if (this.state.approachIntensity > 0.16) {
@@ -969,6 +1169,19 @@ export class GameEngine {
       return { context: 'lore', bossId: null, bossPhase: 1 };
     }
     return { context: 'explore', bossId: null, bossPhase: 1 };
+  }
+
+  public setControlConfig(config: ControlConfig): void {
+    this.controlConfig = config;
+    this.clearHeldInputs();
+  }
+
+  private isCodeExplicitlyBound(code: string): boolean {
+    const kb = this.controlConfig.keyboard;
+    for (let i = 0; i < KEYBOARD_ACTION_ORDER.length; i++) {
+      if (kb[KEYBOARD_ACTION_ORDER[i]] === code) return true;
+    }
+    return false;
   }
 
   private isEditableTarget(target: EventTarget | null): boolean {
@@ -1011,8 +1224,10 @@ export class GameEngine {
 
     if (this.introActive || this.uiModalOpen || this.hasBlockingInGameOverlay()) return;
 
-    const btn = (idx: number): boolean => Boolean(pad!.buttons[idx] && (pad!.buttons[idx].pressed || pad!.buttons[idx].value > 0.4));
-    const pausePressed = btn(9);
+    const gp = this.controlConfig.gamepad;
+    const btn = (idx: number): boolean =>
+      Boolean(pad!.buttons[idx] && (pad!.buttons[idx].pressed || pad!.buttons[idx].value > 0.4));
+    const pausePressed = btn(gp.pause);
     if (pausePressed) {
       this.gamepadActive = true;
     }
@@ -1024,7 +1239,7 @@ export class GameEngine {
     this.gpPrevPause = pausePressed;
 
     if (this.state.screenState === 'gameover') {
-      const confirmPressed = btn(0) || btn(9);
+      const confirmPressed = btn(gp.shoot) || btn(gp.pause) || btn(0);
       if (confirmPressed) this.gamepadActive = true;
       if (confirmPressed && !this.gpPrevShoot) {
         this.retryFromCheckpoint();
@@ -1035,11 +1250,20 @@ export class GameEngine {
 
     if (this.state.screenState !== 'playing') return;
 
-    // Left stick movement (+ D-pad fallback)
-    const lx = pad.axes[0] ?? 0;
-    const ly = pad.axes[1] ?? 0;
-    const dpadX = (btn(15) ? 1 : 0) - (btn(14) ? 1 : 0);
-    const dpadY = (btn(13) ? 1 : 0) - (btn(12) ? 1 : 0);
+    // Movement stick (+ D-pad fallback), supports left/right stick swap & custom deadzone
+    const moveAxisX = gp.swapSticks ? 2 : 0;
+    const moveAxisY = gp.swapSticks ? 3 : 1;
+    const aimAxisX = gp.swapSticks ? 0 : 2;
+    const aimAxisY = gp.swapSticks ? 1 : 3;
+    const dz = Math.max(0.1, Math.min(0.4, gp.deadzone));
+
+    const lx = pad.axes[moveAxisX] ?? 0;
+    const ly = pad.axes[moveAxisY] ?? 0;
+    const dpadBoundToAction =
+      gp.isCustom &&
+      (gp.shoot >= 12 || gp.roll >= 12 || gp.recall >= 12 || gp.interact >= 12 || gp.pause >= 12);
+    const dpadX = dpadBoundToAction ? 0 : (btn(15) ? 1 : 0) - (btn(14) ? 1 : 0);
+    const dpadY = dpadBoundToAction ? 0 : (btn(13) ? 1 : 0) - (btn(12) ? 1 : 0);
     const lMag = Math.hypot(lx, ly);
     if (dpadX !== 0 || dpadY !== 0) {
       const dm = Math.hypot(dpadX, dpadY);
@@ -1047,8 +1271,8 @@ export class GameEngine {
       this.input.moveY = dpadY / dm;
       this.gpMoveActive = true;
       this.gamepadActive = true;
-    } else if (lMag > 0.2) {
-      const scaled = Math.min(1, (lMag - 0.2) / 0.8);
+    } else if (lMag > dz) {
+      const scaled = Math.min(1, (lMag - dz) / Math.max(0.1, 1 - dz));
       this.input.moveX = (lx / lMag) * scaled;
       this.input.moveY = (ly / lMag) * scaled;
       this.gpMoveActive = true;
@@ -1059,10 +1283,11 @@ export class GameEngine {
       this.gpMoveActive = false;
     }
 
-    // Right stick 360-degree aiming
-    const rx = pad.axes[2] ?? 0;
-    const ry = pad.axes[3] ?? 0;
-    if (Math.hypot(rx, ry) > 0.25) {
+    // 360-degree aiming stick
+    const rx = pad.axes[aimAxisX] ?? 0;
+    const ry = pad.axes[aimAxisY] ?? 0;
+    const aimDz = Math.max(dz, 0.22);
+    if (Math.hypot(rx, ry) > aimDz) {
       this.input.touchAimActive = true;
       this.input.touchAimAngle = Math.atan2(ry, rx);
       this.input.hasMouseMoved = false;
@@ -1072,8 +1297,8 @@ export class GameEngine {
       this.gpAimActive = false;
     }
 
-    // Shoot / Draw bow: RT (7), RB (5), or A (0)
-    const shootDown = btn(7) || btn(5) || btn(0);
+    // Shoot / Draw bow (preserves default multi-shoulder convenience until customized)
+    const shootDown = btn(gp.shoot) || (!gp.isCustom && (btn(5) || btn(0)));
     if (shootDown) this.gamepadActive = true;
     if (shootDown && !this.gpPrevShoot) {
       this.audio.unlock();
@@ -1085,8 +1310,8 @@ export class GameEngine {
     }
     this.gpPrevShoot = shootDown;
 
-    // Dodge roll: B (1) or LT (6)
-    const rollDown = btn(1) || btn(6);
+    // Dodge roll
+    const rollDown = btn(gp.roll) || (!gp.isCustom && btn(6));
     if (rollDown) this.gamepadActive = true;
     if (rollDown && !this.gpPrevRoll) {
       this.audio.unlock();
@@ -1097,22 +1322,114 @@ export class GameEngine {
     }
     this.gpPrevRoll = rollDown;
 
-    // Recall arrow: X (2) or LB (4)
-    const recallDown = btn(2) || btn(4);
+    // Recall arrow
+    const recallDown = btn(gp.recall) || (!gp.isCustom && btn(4));
     if (recallDown) this.gamepadActive = true;
     if (recallDown || this.gpPrevRecall) {
       this.input.recallHeld = recallDown;
     }
     this.gpPrevRecall = recallDown;
 
-    // Interact: Y (3)
-    const interactDown = btn(3);
+    // Interact
+    const interactDown = btn(gp.interact);
     if (interactDown) this.gamepadActive = true;
     if (interactDown && !this.gpPrevInteract) {
       this.audio.unlock();
       this.input.interactJustPressed = true;
     }
     this.gpPrevInteract = interactDown;
+  }
+
+  private handleBoundCodeDown(code: string, isRepeat: boolean): void {
+    const kb = this.controlConfig.keyboard;
+
+    if (
+      code === kb.pause ||
+      (code === 'Escape' && !this.isCodeExplicitlyBound('Escape')) ||
+      (code === 'KeyP' && !this.isCodeExplicitlyBound('KeyP'))
+    ) {
+      if (!isRepeat && (this.state.screenState === 'playing' || this.state.screenState === 'paused')) {
+        this.togglePause();
+      }
+      return;
+    }
+
+    if (code === kb.mute) {
+      if (!isRepeat) this.toggleMute();
+      return;
+    }
+
+    // Retry only from the death screen — never silently wipes an active run
+    if (code === kb.retry && this.state.screenState === 'gameover') {
+      if (!isRepeat) this.retryFromCheckpoint();
+      return;
+    }
+
+    if (this.state.screenState === 'gameover' || this.state.screenState === 'victory') {
+      if (code === 'Enter' || code === 'Space') {
+        if (this.state.screenState === 'gameover') this.retryFromCheckpoint();
+        else this.restartRun();
+      }
+      return;
+    }
+
+    if (this.state.screenState !== 'playing') return;
+
+    if (code === kb.moveUp || (code === 'ArrowUp' && !this.isCodeExplicitlyBound('ArrowUp'))) {
+      this.input.up = true;
+    }
+    if (code === kb.moveDown || (code === 'ArrowDown' && !this.isCodeExplicitlyBound('ArrowDown'))) {
+      this.input.down = true;
+    }
+    if (code === kb.moveLeft || (code === 'ArrowLeft' && !this.isCodeExplicitlyBound('ArrowLeft'))) {
+      this.input.left = true;
+    }
+    if (code === kb.moveRight || (code === 'ArrowRight' && !this.isCodeExplicitlyBound('ArrowRight'))) {
+      this.input.right = true;
+    }
+    if (code === kb.shoot && !isRepeat) {
+      this.audio.unlock();
+      this.input.shootHeld = true;
+      this.input.shootJustPressed = true;
+    }
+    if (code === kb.roll && !isRepeat) {
+      if (!this.input.rollHeld) {
+        this.input.rollJustPressed = true;
+      }
+      this.input.rollHeld = true;
+    }
+    if (code === kb.recall || (code === 'KeyQ' && !this.isCodeExplicitlyBound('KeyQ'))) {
+      this.input.recallHeld = true;
+    }
+    if (code === kb.interact && !isRepeat) {
+      this.input.interactJustPressed = true;
+    }
+  }
+
+  private handleBoundCodeUp(code: string): void {
+    const kb = this.controlConfig.keyboard;
+    if (code === kb.moveUp || (code === 'ArrowUp' && !this.isCodeExplicitlyBound('ArrowUp'))) {
+      this.input.up = false;
+    }
+    if (code === kb.moveDown || (code === 'ArrowDown' && !this.isCodeExplicitlyBound('ArrowDown'))) {
+      this.input.down = false;
+    }
+    if (code === kb.moveLeft || (code === 'ArrowLeft' && !this.isCodeExplicitlyBound('ArrowLeft'))) {
+      this.input.left = false;
+    }
+    if (code === kb.moveRight || (code === 'ArrowRight' && !this.isCodeExplicitlyBound('ArrowRight'))) {
+      this.input.right = false;
+    }
+    if (code === kb.shoot) {
+      if (this.input.shootHeld) this.input.shootJustReleased = true;
+      this.input.shootHeld = false;
+    }
+    if (code === kb.roll) {
+      this.input.rollHeld = false;
+    }
+    if (code === kb.recall || (code === 'KeyQ' && !this.isCodeExplicitlyBound('KeyQ'))) {
+      this.input.recallHeld = false;
+    }
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -1146,63 +1463,14 @@ export class GameEngine {
       return;
     }
 
-    if (code === 'Escape' || code === 'KeyP') {
-      if (this.state.screenState === 'playing' || this.state.screenState === 'paused') {
-        this.togglePause();
-      }
-      return;
-    }
-
-    if (code === 'KeyM') {
-      this.toggleMute();
-      return;
-    }
-
-    // KeyR only retries from the death screen — never silently wipes an active run
-    if (code === 'KeyR' && this.state.screenState === 'gameover') {
-      this.retryFromCheckpoint();
-      return;
-    }
-
-    if (this.state.screenState === 'gameover' || this.state.screenState === 'victory') {
-      if (code === 'Enter' || code === 'Space') {
-        if (this.state.screenState === 'gameover') this.retryFromCheckpoint();
-        else this.restartRun();
-      }
-      return;
-    }
-
-    if (this.state.screenState !== 'playing') return;
-
-    if (code === 'KeyW' || code === 'ArrowUp') this.input.up = true;
-    if (code === 'KeyS' || code === 'ArrowDown') this.input.down = true;
-    if (code === 'KeyA' || code === 'ArrowLeft') this.input.left = true;
-    if (code === 'KeyD' || code === 'ArrowRight') this.input.right = true;
-    if (code === 'Space' && !e.repeat) {
-      if (!this.input.rollHeld) {
-        this.input.rollJustPressed = true;
-      }
-      this.input.rollHeld = true;
-    }
-    if (code === 'KeyQ') {
-      this.input.recallHeld = true;
-    }
-    if (code === 'KeyE' && !e.repeat) {
-      this.input.interactJustPressed = true;
-    }
+    this.handleBoundCodeDown(code, e.repeat);
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
     if (this.isEditableTarget(e.target)) {
       return;
     }
-    const code = e.code;
-    if (code === 'KeyW' || code === 'ArrowUp') this.input.up = false;
-    if (code === 'KeyS' || code === 'ArrowDown') this.input.down = false;
-    if (code === 'KeyA' || code === 'ArrowLeft') this.input.left = false;
-    if (code === 'KeyD' || code === 'ArrowRight') this.input.right = false;
-    if (code === 'Space') this.input.rollHeld = false;
-    if (code === 'KeyQ') this.input.recallHeld = false;
+    this.handleBoundCodeUp(e.code);
   };
 
   private onMouseMove = (e: MouseEvent): void => {
@@ -1219,24 +1487,22 @@ export class GameEngine {
     if (this.mobileMode) return;
     this.gamepadActive = false;
     this.audio.unlock();
-    if (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') return;
-    if (e.button === 0) {
-      this.input.shootHeld = true;
-      this.input.shootJustPressed = true;
-    } else if (e.button === 2) {
-      e.preventDefault();
-      this.input.recallHeld = true;
+    if (this.introActive || this.uiModalOpen || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') {
+      return;
     }
+    const mCode = mouseButtonToCode(e.button);
+    if (!mCode) return;
+    if (e.button === 2) {
+      e.preventDefault();
+    }
+    this.handleBoundCodeDown(mCode, false);
   };
 
   private onMouseUp = (e: MouseEvent): void => {
     if (this.mobileMode) return;
-    if (e.button === 0) {
-      if (this.input.shootHeld) this.input.shootJustReleased = true;
-      this.input.shootHeld = false;
-    } else if (e.button === 2) {
-      this.input.recallHeld = false;
-    }
+    const mCode = mouseButtonToCode(e.button);
+    if (!mCode) return;
+    this.handleBoundCodeUp(mCode);
   };
 
   private onContextMenu = (e: MouseEvent): void => {
@@ -1297,6 +1563,9 @@ export class GameEngine {
     const prevScreen = this.state.screenState;
     const prevBest = this.state.bestTimeSeconds;
     const prevBossRushBest = this.state.bossRush.bestTimeSeconds;
+    const prevAchCount = this.state.unlockedAchievements.length;
+    const prevSplitJson = JSON.stringify(this.state.bossRush.bestSplitsMs);
+    const prevOverlayOpen = this.hasBlockingInGameOverlay() || Boolean(this.state.loreOverlay);
 
     stepGameState(this.state, this.world, this.input, dt);
 
@@ -1309,6 +1578,12 @@ export class GameEngine {
       this.input.touchAimActive = false;
     }
 
+    const nowOverlayOpen = this.hasBlockingInGameOverlay() || Boolean(this.state.loreOverlay);
+    if (!prevOverlayOpen && nowOverlayOpen) {
+      this.clearHeldInputs();
+      this.emitHud(true);
+    }
+
     if (this.state.bestTimeSeconds !== prevBest && this.state.bestTimeSeconds !== null) {
       writeStoredBestTime(this.state.bestTimeSeconds);
     }
@@ -1318,8 +1593,16 @@ export class GameEngine {
     ) {
       writeStoredBossRushBestTime(this.state.bossRush.bestTimeSeconds);
     }
+    if (this.state.unlockedAchievements.length !== prevAchCount) {
+      saveUnlockedAchievements(this.state.unlockedAchievements as AchievementId[]);
+    }
+    const nextSplitJson = JSON.stringify(this.state.bossRush.bestSplitsMs);
+    if (nextSplitJson !== prevSplitJson) {
+      writeStoredBossRushBestSplits(this.state.bossRush.bestSplitsMs);
+    }
     this.persistNarrativeDiff();
     if (this.state.screenState !== prevScreen) {
+      this.clearHeldInputs();
       this.syncBodyDataset();
       this.emitHud(true);
     }
@@ -1354,7 +1637,12 @@ export class GameEngine {
     }
 
     // Render crisp pixel art canvas (skip while opaque fullscreen Main Menu / Intro / Ending cover viewport)
-    if (!this.introActive && this.state.screenState !== 'ending' && this.state.screenState !== 'title') {
+    if (
+      !this.introActive &&
+      !this.endingPreviewActive &&
+      this.state.screenState !== 'ending' &&
+      this.state.screenState !== 'title'
+    ) {
       this.renderer.render(this.canvas, this.state, this.world);
     }
 
@@ -1374,7 +1662,8 @@ export class GameEngine {
       this.audio.getSettings(),
       this.audio.musicMuted,
       this.narrative.hasSaveData(),
-      this.gamepadActive
+      this.gamepadActive,
+      this.narrative.hasPostGameUnlocked()
     );
     const key = JSON.stringify({
       s: snap.screenState,
@@ -1404,7 +1693,11 @@ export class GameEngine {
       dlc: snap.discoveredLoreCount,
       we: snap.watcherEchoTimer > 0.1 ? 1 : 0,
       hs: snap.hasSaveData ? 1 : 0,
+      pgu: snap.postGameUnlocked ? 1 : 0,
       im: snap.immortalMode ? 1 : 0,
+      imu: snap.immortalUsedInRun ? 1 : 0,
+      ach: snap.unlockedAchievements.length,
+      acht: snap.achievementToast ? `${snap.achievementToast.id}_${snap.achievementToast.alpha.toFixed(1)}` : null,
       gp: snap.gamepadActive ? 1 : 0,
       rm: snap.isRematchActive ? 1 : 0,
       jo: snap.journalOverlayOpen ? 1 : 0,
@@ -1412,6 +1705,12 @@ export class GameEngine {
       bra: snap.bossRush.active ? 1 : 0,
       bri: snap.bossRush.bossIndex,
       brc: snap.bossRush.completed ? 1 : 0,
+      brl: snap.bossRush.launchedFromMenu ? 1 : 0,
+      brp: snap.bossRush.inTemple ? 1 : 0,
+      bimu: snap.bossRush.immortalUsed ? 1 : 0,
+      bsd: snap.bossRush.lastSplitDelta
+        ? `${snap.bossRush.lastSplitDelta.bossId}_${snap.bossRush.lastSplitDelta.alpha.toFixed(1)}`
+        : null,
       brt: Math.floor(snap.bossRush.elapsedSeconds * 10),
       brd: snap.bossRush.deaths,
     });

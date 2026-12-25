@@ -1,7 +1,8 @@
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
-import { auth } from '../firebase';
-import { ELEMENT_ORDER, ELEMENTAL_PATHS } from '../game/progression/ElementalProgressionManager';
+import {
+  BOSS_PROGRESSION_TABLE,
+  BOSS_RUSH_ORDER,
+} from '../game/progression/ElementalProgressionManager';
 import {
   COUNTRIES,
   formatSplitTimeMs,
@@ -41,26 +42,11 @@ export function BossRushModal({
   onClose,
   onOpenBossRushRanking,
 }: BossRushModalProps) {
-  const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
-  const [playerName, setPlayerName] = useState<string>(() =>
-    (auth.currentUser?.displayName ?? '').trim().slice(0, PLAYER_NAME_MAX_LENGTH)
-  );
+  const [playerName, setPlayerName] = useState<string>('');
   const [countryCode, setCountryCode] = useState<string>(() => getDefaultCountryForLocale(locale));
   const [submitting, setSubmitting] = useState(false);
   const [submittedEntryId, setSubmittedEntryId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setAuthUser(user);
-      if (user?.displayName) {
-        setPlayerName((prev) =>
-          prev.trim().length > 0 ? prev : user.displayName!.trim().slice(0, PLAYER_NAME_MAX_LENGTH)
-        );
-      }
-    });
-    return unsub;
-  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -68,8 +54,12 @@ export function BossRushModal({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
         return;
       }
+      if (document.querySelector('[data-testid="ranking-modal"]')) {
+        return;
+      }
       if (e.code === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
@@ -81,7 +71,7 @@ export function BossRushModal({
 
   const handleSubmitBossRushRanking = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting || submittedEntryId) return;
+    if (bossRush.immortalUsed || submitting || submittedEntryId) return;
 
     const check = sanitizeBossRushInput({
       playerName,
@@ -106,17 +96,8 @@ export function BossRushModal({
         deaths: check.data.deaths,
       });
       setSubmittedEntryId(saved.id);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (
-        msg.includes('popup-closed-by-user') ||
-        msg.includes('cancelled-popup-request') ||
-        msg.includes('auth_required')
-      ) {
-        setSubmitError(t.ranking.authCancelledError);
-      } else {
-        setSubmitError(t.ranking.submitError);
-      }
+    } catch {
+      setSubmitError(t.ranking.submitError);
     } finally {
       setSubmitting(false);
     }
@@ -184,40 +165,37 @@ export function BossRushModal({
               </div>
             </div>
 
-            {/* Per-Boss Split Breakdown (all 12 bosses separated) */}
+            {/* Per-Boss Split Breakdown (all 12 bosses ordered #1 -> #12 by difficulty) */}
             <div className="space-y-2.5" data-testid="boss-rush-victory-splits">
               <p className="font-mono-hud text-[10px] tracking-[0.2em] uppercase text-[#b8ae9b]">
                 {t.ranking.bossSplitsLabel}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {ELEMENT_ORDER.map((el) => (
-                  <div
-                    key={el}
-                    className="border border-[#d6c39c]/20 bg-[#0e1320]/80 px-3 py-2 space-y-1.5"
-                  >
-                    <div className="flex items-center gap-1.5 pb-1 border-b border-[#d6c39c]/12">
-                      <span
-                        className="w-2 h-2 rotate-45 shrink-0"
-                        style={{ backgroundColor: ELEMENT_ACCENT[el] }}
-                        aria-hidden="true"
-                      />
-                      <span className="font-mono-hud text-[9.5px] tracking-[0.18em] uppercase text-[#b5ac9a]">
-                        {t.elements[el]}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {BOSS_RUSH_ORDER.map((bossId: BossId, idx: number) => {
+                  const splitMs = bossRush.bossSplitsMs[bossId] ?? 0;
+                  const meta = BOSS_PROGRESSION_TABLE[bossId];
+                  return (
+                    <div
+                      key={bossId}
+                      className="flex items-center justify-between gap-2 border border-[#d6c39c]/20 bg-[#0e1320]/80 px-3 py-1.5 text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono-hud text-[10px] text-[#8f8778] w-5 shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span
+                          className="w-1.5 h-1.5 rotate-45 shrink-0"
+                          style={{ backgroundColor: ELEMENT_ACCENT[meta.element] }}
+                          aria-hidden="true"
+                        />
+                        <span className="text-[#dfd6c3] truncate">{t.bosses[bossId].shortName}</span>
+                      </div>
+                      <span className="font-mono-hud text-[#f4d78b] shrink-0">
+                        {formatSplitTimeMs(splitMs)}
                       </span>
                     </div>
-                    {ELEMENTAL_PATHS[el].map((bossId: BossId) => {
-                      const splitMs = bossRush.bossSplitsMs[bossId] ?? 0;
-                      return (
-                        <div key={bossId} className="flex items-center justify-between gap-2 text-xs">
-                          <span className="text-[#dfd6c3] truncate">{t.bosses[bossId].shortName}</span>
-                          <span className="font-mono-hud text-[#f4d78b] shrink-0">
-                            {formatSplitTimeMs(splitMs)}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -226,7 +204,23 @@ export function BossRushModal({
               <p className="font-display text-xs tracking-[0.18em] uppercase text-[#f4e4bc]">
                 {t.ranking.registerBossRushTitle}
               </p>
-              {submittedEntryId ? (
+              {bossRush.immortalUsed ? (
+                <div
+                  data-testid="boss-rush-ranking-immortal-blocked"
+                  className="flex flex-col items-start gap-2.5"
+                >
+                  <p className="text-xs text-[#e6c373] leading-relaxed">
+                    {t.ranking.immortalBlockedNotice}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenBossRushRanking()}
+                    className="px-3.5 py-2 font-mono-hud text-[10px] tracking-[0.14em] uppercase border border-[#d6c39c]/32 text-[#d6cbb8] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer"
+                  >
+                    {t.ranking.viewBossRushRanking}
+                  </button>
+                </div>
+              ) : submittedEntryId ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-[#8fe8b9]">{t.ranking.submittedSuccess}</p>
                   <button
@@ -240,6 +234,9 @@ export function BossRushModal({
                 </div>
               ) : (
                 <form onSubmit={handleSubmitBossRushRanking} className="space-y-2.5">
+                  <p className="text-[11px] text-[#a69d8c] leading-snug">
+                    {t.ranking.anonymousNote}
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <label className="flex flex-col gap-1 text-left">
                       <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a69d8c]">
@@ -279,11 +276,7 @@ export function BossRushModal({
                       data-testid="boss-rush-submit-ranking-btn"
                       className="px-4 py-2 font-display text-[11px] tracking-[0.18em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/18 text-[#fff4d6] hover:bg-[#e6c373]/30 disabled:opacity-50 transition-colors cursor-pointer"
                     >
-                      {submitting
-                        ? t.ranking.submitting
-                        : authUser
-                          ? t.ranking.submitButton
-                          : t.ranking.signInAndSubmit}
+                      {submitting ? t.ranking.submitting : t.ranking.submitButton}
                     </button>
                     <button
                       type="button"
@@ -314,7 +307,7 @@ export function BossRushModal({
               onClick={onClose}
               className="w-full py-2.5 font-display text-xs tracking-[0.2em] uppercase border border-[#d6c39c]/38 bg-[#121724] text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer"
             >
-              {t.menu.returnToTomb}
+              {bossRush.launchedFromMenu ? t.ending.returnToTitle : t.menu.returnToTomb}
             </button>
           </div>
         </div>
@@ -326,29 +319,38 @@ export function BossRushModal({
   return (
     <div
       data-testid="boss-rush-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04050a]/86 px-3 sm:px-6 py-4 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04050a]/86 px-3 sm:px-6 py-3 sm:py-4 select-none"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-md border border-[#d96d54]/55 bg-[#0c0e16]/98 px-6 py-6 shadow-[0_24px_75px_rgba(0,0,0,0.92)] flex flex-col gap-5 text-center">
+      <div
+        data-testid="boss-rush-altar-card"
+        className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[#d96d54]/55 bg-[#0c0e16]/98 px-6 py-6 [@media(max-height:460px)]:px-4 [@media(max-height:460px)]:py-3 shadow-[0_24px_75px_rgba(0,0,0,0.92)] flex flex-col gap-5 [@media(max-height:460px)]:gap-2.5 text-center"
+      >
         <span className="pointer-events-none absolute top-1.5 left-1.5 w-3 h-3 border-t border-l border-[#ff9b6a]/65" aria-hidden="true" />
         <span className="pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t border-r border-[#ff9b6a]/65" aria-hidden="true" />
         <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b border-l border-[#ff9b6a]/65" aria-hidden="true" />
         <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b border-r border-[#ff9b6a]/65" aria-hidden="true" />
 
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 [@media(max-height:460px)]:space-y-0.5">
           <h2
-            className={`font-display text-xl sm:text-2xl uppercase text-[#fff1d9] ${
+            className={`font-display text-xl sm:text-2xl [@media(max-height:460px)]:text-base uppercase text-[#fff1d9] ${
               isCJK ? 'tracking-[0.22em]' : 'tracking-[0.18em]'
             }`}
           >
             {t.bossRush.title}
           </h2>
-          <p className="text-xs sm:text-sm italic text-[#c4b8a6]">{t.bossRush.subtitle}</p>
+          <p className="text-xs sm:text-sm [@media(max-height:460px)]:text-[11px] italic text-[#c4b8a6]">
+            {t.bossRush.subtitle}
+          </p>
         </div>
 
-        <div className="border-t border-b border-[#d6c39c]/18 py-3.5 space-y-2 text-left text-xs text-[#e0d6c3]">
+        <div className="border-t border-b border-[#d6c39c]/18 py-3.5 [@media(max-height:460px)]:py-2 space-y-2 [@media(max-height:460px)]:space-y-1 text-left text-xs [@media(max-height:460px)]:text-[11px] text-[#e0d6c3]">
+          <div className="flex items-start gap-2">
+            <span className="text-[#ff8f5e] shrink-0">◆</span>
+            <span>{t.bossRush.difficultyOrderNote}</span>
+          </div>
           <div className="flex items-start gap-2">
             <span className="text-[#ff8f5e] shrink-0">◆</span>
             <span>{t.bossRush.warningWindow}</span>

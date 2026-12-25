@@ -1,4 +1,10 @@
-import { createBosses, getBossWeakPointWorld, stepBossAI, triggerBossHit } from './bosses';
+import {
+  createBosses,
+  getBossWeakPointWorld,
+  stepBossAI,
+  triggerBossHit,
+  unlockMasterySeal,
+} from './bosses';
 import {
   circleInCone,
   circleIntersectsRing,
@@ -25,12 +31,15 @@ import { ALL_LORE_IDS } from './narrative/LoreDatabase';
 import { BossUnlockManager } from './progression/BossUnlockManager';
 import {
   ALL_BOSS_IDS,
+  BOSS_RUSH_ORDER,
   computeElementalProgress,
 } from './progression/ElementalProgressionManager';
 import { isArrowEnRouteToOpenWeakPoint, isArrowHitValidForWeakPoint } from './weakPoints';
 import {
   ARENAS,
   BIOME_LABELS,
+  BOSS_RUSH_TEMPLE_CENTER,
+  BOSS_RUSH_TEMPLE_SPAWN,
   getBiomeAtWorld,
   isPassageBlocked,
   isWorldPointBlocked,
@@ -156,7 +165,9 @@ export function spawnHitRing(
 export function createInitialGameState(
   bestTimeSeconds: number | null = null,
   autostart = false,
-  bossRushBestTimeSeconds: number | null = null
+  bossRushBestTimeSeconds: number | null = null,
+  bossRushBestSplitsMs: Partial<Record<BossId, number>> = {},
+  unlockedAchievements: string[] = []
 ): GameState {
   const scarfPoints = Array.from({ length: 4 }, (_, i) => ({
     x: PLAYER_SPAWN.x,
@@ -263,6 +274,7 @@ export function createInitialGameState(
     deaths: 0,
     defeatedBosses: [],
     endingCompleted: false,
+    postGameUnlocked: false,
     lastCheckpoint: { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y },
     lastDefeatBossId: null,
     lastDefeatBossName: null,
@@ -279,16 +291,21 @@ export function createInitialGameState(
     bossRush: {
       active: false,
       bossIndex: 0,
-      order: [...ALL_BOSS_IDS],
+      order: [...BOSS_RUSH_ORDER],
       elapsedSeconds: 0,
       stageElapsedSeconds: 0,
       bossSplitsMs: {},
       deaths: 0,
       completed: false,
       transitionTimer: 0,
-      pressureTimer: 2.05,
+      pressureTimer: 2.25,
       bestTimeSeconds: bossRushBestTimeSeconds,
       newRecord: false,
+      launchedFromMenu: false,
+      inTemple: false,
+      immortalUsed: false,
+      bestSplitsMs: { ...bossRushBestSplitsMs },
+      lastSplitDelta: null,
     },
     recallSoundCooldown: 0,
     worldDrainProgress: 0,
@@ -302,6 +319,13 @@ export function createInitialGameState(
       trail: [],
     },
     immortalMode: false,
+    immortalUsedInRun: false,
+    trainingDummyHitTimer: 0,
+    trainingDummyHits: 0,
+    bossFightShotsFired: 0,
+    bossFightShotsHit: 0,
+    unlockedAchievements: [...unlockedAchievements],
+    achievementToast: null,
   };
 }
 
@@ -365,6 +389,8 @@ export function resetForRetry(state: GameState, world: WorldData): void {
   state.cameraY = spawn.y;
   state.bowDrawSoundPlayed = false;
   state.bowFullChargePlayed = false;
+  state.bossFightShotsFired = 0;
+  state.bossFightShotsHit = 0;
 }
 
 export function returnToTomb(state: GameState, world: WorldData): void {
@@ -401,10 +427,12 @@ export function returnToTomb(state: GameState, world: WorldData): void {
   state.arrow.embeddedIn = undefined;
 
   // Release any sealed boss arena and reset undefeated bosses while preserving 100% of progress
-  if (state.bossRush.active || state.bossRush.completed) {
+  if (state.bossRush.active || state.bossRush.completed || state.bossRush.inTemple) {
     state.bossRush.active = false;
     state.bossRush.completed = false;
+    state.bossRush.inTemple = false;
     state.bossRush.transitionTimer = 0;
+    state.bossRush.launchedFromMenu = false;
     state.bossRushModalOpen = false;
   }
   state.journalOverlayOpen = false;
@@ -439,6 +467,8 @@ export function returnToTomb(state: GameState, world: WorldData): void {
   state.deathModalDelayTimer = 0;
   state.bowDrawSoundPlayed = false;
   state.bowFullChargePlayed = false;
+  state.bossFightShotsFired = 0;
+  state.bossFightShotsHit = 0;
   state.zoneBanner = { biomeId: 'sanctuary', ...BIOME_LABELS.sanctuary, timer: 3.1 };
   state.cameraX = spawn.x;
   state.cameraY = spawn.y - 14;
@@ -508,6 +538,8 @@ export function startBossRematch(state: GameState, world: WorldData, bossId: Bos
 
   state.activeBossId = bossId;
   state.rematchBossId = bossId;
+  state.bossFightShotsFired = 0;
+  state.bossFightShotsHit = 0;
   state.hazards = [];
   state.hitRings = [];
   state.memorialOverlay = null;
@@ -544,6 +576,16 @@ export function enterBossRushStage(
   const bossId = state.bossRush.order[clampedIdx];
   const arena = ARENAS[bossId];
   const freshBoss = createBosses()[bossId];
+  // Awakened Boss Rush reinforcement: Tier 1 & agile Tier 2 bosses gain +1 seal so they showcase full amplified skill patterns
+  if (
+    freshBoss.tier === 1 ||
+    bossId === 'choir' ||
+    bossId === 'leviathan' ||
+    bossId === 'oracle'
+  ) {
+    freshBoss.maxSeals = Math.min(3, freshBoss.maxSeals + 1);
+    freshBoss.sealsRemaining = freshBoss.maxSeals;
+  }
   state.bosses[bossId] = freshBoss;
   freshBoss.active = true;
   freshBoss.introTimer = freshBoss.introDuration * 0.85;
@@ -606,9 +648,14 @@ export function enterBossRushStage(
     state.bossRush.stageElapsedSeconds = 0;
   }
   state.bossRush.transitionTimer = 0;
-  state.bossRush.pressureTimer = 2.05;
+  state.bossRush.pressureTimer = 1.45;
+  state.guidingLight.active = false;
+  state.guidingLight.alpha = 0;
+  state.guidingLight.trail = [];
   state.activeBossId = bossId;
   state.rematchBossId = null;
+  state.bossFightShotsFired = 0;
+  state.bossFightShotsHit = 0;
   state.hazards = [];
   state.hitRings = [];
   state.memorialOverlay = null;
@@ -635,10 +682,52 @@ export function enterBossRushStage(
   state.soundQueue.push({ type: 'boss_roar', intensity: 1 });
 }
 
-export function startBossRush(state: GameState, world: WorldData): void {
-  state.bossRush.active = true;
+export function enterBossRushTemple(
+  state: GameState,
+  world: WorldData,
+  launchedFromMenu = true
+): void {
+  const spawn = BOSS_RUSH_TEMPLE_SPAWN;
+  world.sealedBossId = null;
+  world.sealedGateProgress = 0;
+  world.unlockedPassages = [...state.unlockedPassages];
+
+  state.player.x = spawn.x;
+  state.player.y = spawn.y;
+  state.player.vx = 0;
+  state.player.vy = 0;
+  state.player.aimAngle = -Math.PI / 2;
+  state.player.facingX = 0;
+  state.player.facingY = -1;
+  state.player.hp = 1;
+  state.player.alive = true;
+  state.player.animState = 'idle';
+  state.player.rollTimer = 0;
+  state.player.rollCooldown = 0;
+  state.player.invulnTimer = 0;
+  state.player.drawCharge = 0;
+  state.player.deathTimer = 0;
+  state.player.trailGhosts = [];
+  state.player.scarfPoints = Array.from({ length: 4 }, (_, i) => ({
+    x: spawn.x,
+    y: spawn.y + i * 3,
+  }));
+
+  state.arrow.state = 'held';
+  state.arrow.x = spawn.x;
+  state.arrow.y = spawn.y;
+  state.arrow.prevX = spawn.x;
+  state.arrow.prevY = spawn.y;
+  state.arrow.vx = 0;
+  state.arrow.vy = 0;
+  state.arrow.trail = [];
+  state.arrow.embeddedIn = undefined;
+  state.arrow.recallChimedBells = [];
+
+  state.bossRush.active = false;
+  state.bossRush.inTemple = true;
   state.bossRush.bossIndex = 0;
-  state.bossRush.order = [...ALL_BOSS_IDS];
+  state.bossRush.order = [...BOSS_RUSH_ORDER];
   state.bossRush.elapsedSeconds = 0;
   state.bossRush.stageElapsedSeconds = 0;
   state.bossRush.bossSplitsMs = {};
@@ -646,7 +735,69 @@ export function startBossRush(state: GameState, world: WorldData): void {
   state.bossRush.completed = false;
   state.bossRush.newRecord = false;
   state.bossRush.transitionTimer = 0;
-  state.bossRush.pressureTimer = 2.05;
+  state.bossRush.pressureTimer = 2.25;
+  state.bossRush.launchedFromMenu = launchedFromMenu;
+  state.bossRush.immortalUsed = false;
+  state.bossRush.lastSplitDelta = null;
+
+  state.guidingLight.active = false;
+  state.guidingLight.alpha = 0;
+  state.guidingLight.trail = [];
+  state.worldDrainProgress = 0;
+  state.activeBossId = null;
+  state.rematchBossId = null;
+  state.hazards = [];
+  state.hitRings = [];
+  state.memorialOverlay = null;
+  state.journalOverlayOpen = false;
+  state.bossRushModalOpen = false;
+  state.loreOverlay = null;
+  state.bossBannerVictory = null;
+  state.currentBiome = 'sanctuary';
+  state.visitedBiomes.sanctuary = true;
+  state.lastCheckpoint = { x: spawn.x, y: spawn.y };
+  state.hitstopTimer = 0;
+  state.shakeTrauma = 0;
+  state.flashAlpha = 0;
+  state.fadeAlpha = 0.7;
+  state.deathModalDelayTimer = 0;
+  state.bowDrawSoundPlayed = false;
+  state.bowFullChargePlayed = false;
+  state.ambientMotes = createAmbientMotes(BOSS_RUSH_TEMPLE_CENTER.x, BOSS_RUSH_TEMPLE_CENTER.y);
+  state.zoneBanner = {
+    biomeId: 'sanctuary',
+    name: '__boss_rush_temple__',
+    subtitle: '__boss_rush_temple__',
+    timer: 3.1,
+  };
+  state.cameraX = BOSS_RUSH_TEMPLE_CENTER.x;
+  state.cameraY = BOSS_RUSH_TEMPLE_CENTER.y;
+  state.screenState = 'playing';
+}
+
+export function startBossRush(
+  state: GameState,
+  world: WorldData,
+  launchedFromMenu = false
+): void {
+  state.bossRush.active = true;
+  state.bossRush.inTemple = false;
+  state.bossRush.bossIndex = 0;
+  state.bossRush.order = [...BOSS_RUSH_ORDER];
+  state.bossRush.elapsedSeconds = 0;
+  state.bossRush.stageElapsedSeconds = 0;
+  state.bossRush.bossSplitsMs = {};
+  state.bossRush.deaths = 0;
+  state.bossRush.completed = false;
+  state.bossRush.newRecord = false;
+  state.bossRush.transitionTimer = 0;
+  state.bossRush.pressureTimer = 2.25;
+  state.bossRush.launchedFromMenu = launchedFromMenu;
+  state.bossRush.immortalUsed = state.immortalMode;
+  state.bossRush.lastSplitDelta = null;
+  state.guidingLight.active = false;
+  state.guidingLight.alpha = 0;
+  state.guidingLight.trail = [];
   state.rematchBossId = null;
   enterBossRushStage(state, world, 0, false);
 }
@@ -655,7 +806,15 @@ export function resetFullRun(state: GameState, world: WorldData): GameState {
   world.sealedBossId = null;
   world.sealedGateProgress = 0;
   world.unlockedPassages = [];
-  return createInitialGameState(state.bestTimeSeconds, true, state.bossRush.bestTimeSeconds);
+  const next = createInitialGameState(
+    state.bestTimeSeconds,
+    true,
+    state.bossRush.bestTimeSeconds,
+    state.bossRush.bestSplitsMs,
+    state.unlockedAchievements
+  );
+  next.postGameUnlocked = state.postGameUnlocked || state.endingCompleted;
+  return next;
 }
 
 export function killPlayer(state: GameState, sourceBossId?: BossId): void {
@@ -715,6 +874,19 @@ export function stepGameState(
   state.fadeAlpha = Math.max(0, state.fadeAlpha - dt * 1.8);
   state.shakeTrauma = Math.max(0, state.shakeTrauma - dt * 2.1);
   state.recallSoundCooldown = Math.max(0, state.recallSoundCooldown - dt);
+  state.trainingDummyHitTimer = Math.max(0, state.trainingDummyHitTimer - dt);
+  if (state.bossRush.lastSplitDelta) {
+    state.bossRush.lastSplitDelta.timer -= dt;
+    if (state.bossRush.lastSplitDelta.timer <= 0) {
+      state.bossRush.lastSplitDelta = null;
+    }
+  }
+  if (state.achievementToast) {
+    state.achievementToast.timer -= dt;
+    if (state.achievementToast.timer <= 0) {
+      state.achievementToast = null;
+    }
+  }
 
   // Keep world passage state synchronized with game state
   world.unlockedPassages = state.unlockedPassages;
@@ -766,6 +938,14 @@ export function stepGameState(
     return;
   }
 
+  if (state.immortalMode) {
+    if (state.bossRush.active) {
+      state.bossRush.immortalUsed = true;
+    } else if (!state.bossRush.inTemple && !state.bossRush.completed && state.rematchBossId === null) {
+      state.immortalUsedInRun = true;
+    }
+  }
+
   if (state.bossRush.active) {
     if (state.bossRush.transitionTimer > 0) {
       state.bossRush.transitionTimer -= dt;
@@ -774,12 +954,12 @@ export function stepGameState(
       }
     } else if (state.player.alive) {
       const currentBoss = state.activeBossId ? state.bosses[state.activeBossId] : null;
-      if (!currentBoss || !currentBoss.dying) {
+      if (!currentBoss || (!currentBoss.dying && currentBoss.introTimer <= 0)) {
         state.bossRush.elapsedSeconds += dt;
         state.bossRush.stageElapsedSeconds += dt;
       }
     }
-  } else if (!state.loreOverlay && !state.rematchBossId) {
+  } else if (!state.loreOverlay && !state.rematchBossId && !state.bossRush.inTemple) {
     state.elapsedRunTime += dt;
   }
 
@@ -1137,6 +1317,9 @@ function stepArrow(state: GameState, world: WorldData, input: InputState, dt: nu
       a.embeddedIn = undefined;
       a.recallChimedBells = [];
       a.canHitOnReturn = true;
+      if (state.activeBossId !== null) {
+        state.bossFightShotsFired += 1;
+      }
       p.drawCharge = 0;
       state.bowFullChargePlayed = false;
       p.shootAnimTimer = 0.14;
@@ -1184,24 +1367,33 @@ function stepArrow(state: GameState, world: WorldData, input: InputState, dt: nu
       }
     }
 
-    // Check Your Tomb practice resonance bells (diegetic draw/shoot/recall targets)
+    // Check practice resonance bells & Boss Rush Temple runic practice target
     for (let i = 0; i < world.props.length; i++) {
       const prop = world.props[i];
-      if (prop.kind !== 'resonance_bell') continue;
-      const hitBell = segmentCircleIntersect(a.prevX, a.prevY, nextX, nextY, prop.x, prop.y - 6, prop.radius + 5);
-      if (hitBell.hit) {
-        a.x = hitBell.x;
-        a.y = hitBell.y;
+      if (prop.kind !== 'resonance_bell' && prop.kind !== 'training_dummy') continue;
+      const hitTarget = segmentCircleIntersect(a.prevX, a.prevY, nextX, nextY, prop.x, prop.y - 6, prop.radius + 5);
+      if (hitTarget.hit) {
+        a.x = hitTarget.x;
+        a.y = hitTarget.y;
         a.vx = 0;
         a.vy = 0;
         a.state = 'stuck';
         a.stuckTimer = 0;
         a.embeddedIn = prop.id;
-        state.bellPulses[prop.id] = 1;
-        state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.14);
-        state.soundQueue.push({ type: 'bell_ring', intensity: 0.85 });
-        spawnHitRing(state, prop.x, prop.y - 8, 28, '#ffe599', 0.42, 1.6);
-        spawnParticles(state, prop.x, prop.y - 8, 14, '#fff1b8', 22, 85, 0.48, 2, true);
+        if (prop.kind === 'training_dummy') {
+          state.trainingDummyHitTimer = 0.36;
+          state.trainingDummyHits += 1;
+          state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.22);
+          state.soundQueue.push({ type: 'boss_hit', intensity: 0.52 });
+          spawnHitRing(state, prop.x, prop.y - 10, 32, '#ffe599', 0.38, 1.8);
+          spawnParticles(state, prop.x, prop.y - 10, 18, '#fff1b8', 28, 110, 0.45, 2, true);
+        } else {
+          state.bellPulses[prop.id] = 1;
+          state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.14);
+          state.soundQueue.push({ type: 'bell_ring', intensity: 0.85 });
+          spawnHitRing(state, prop.x, prop.y - 8, 28, '#ffe599', 0.42, 1.6);
+          spawnParticles(state, prop.x, prop.y - 8, 14, '#fff1b8', 22, 85, 0.48, 2, true);
+        }
         return;
       }
     }
@@ -1375,20 +1567,29 @@ function stepArrow(state: GameState, world: WorldData, input: InputState, dt: nu
       }
     }
 
-    // Recall arrow chimes resonance bells when pulled out or flying through them
+    // Recall arrow chimes resonance bells & strikes the Temple practice target when pulled through
     for (let i = 0; i < world.props.length; i++) {
       const prop = world.props[i];
-      if (prop.kind !== 'resonance_bell') continue;
+      if (prop.kind !== 'resonance_bell' && prop.kind !== 'training_dummy') continue;
       if (a.recallChimedBells?.includes(prop.id)) continue;
-      const hitBell = segmentCircleIntersect(a.x, a.y, nextX, nextY, prop.x, prop.y - 6, prop.radius + 7);
-      if (hitBell.hit) {
+      const hitTarget = segmentCircleIntersect(a.x, a.y, nextX, nextY, prop.x, prop.y - 6, prop.radius + 7);
+      if (hitTarget.hit) {
         if (!a.recallChimedBells) a.recallChimedBells = [];
         a.recallChimedBells.push(prop.id);
-        state.bellPulses[prop.id] = 1;
-        state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.16);
-        state.soundQueue.push({ type: 'bell_ring', intensity: 1.0 });
-        spawnHitRing(state, prop.x, prop.y - 8, 34, '#fff4cc', 0.48, 1.8);
-        spawnParticles(state, prop.x, prop.y - 8, 16, '#ffe599', 26, 95, 0.52, 2, true);
+        if (prop.kind === 'training_dummy') {
+          state.trainingDummyHitTimer = 0.42;
+          state.trainingDummyHits += 1;
+          state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.28);
+          state.soundQueue.push({ type: 'boss_recall_hit', intensity: 0.65 });
+          spawnHitRing(state, prop.x, prop.y - 10, 40, '#fff4cc', 0.48, 2.1);
+          spawnParticles(state, prop.x, prop.y - 10, 22, '#ffe599', 36, 130, 0.52, 2, true);
+        } else {
+          state.bellPulses[prop.id] = 1;
+          state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.16);
+          state.soundQueue.push({ type: 'bell_ring', intensity: 1.0 });
+          spawnHitRing(state, prop.x, prop.y - 8, 34, '#fff4cc', 0.48, 1.8);
+          spawnParticles(state, prop.x, prop.y - 8, 16, '#ffe599', 26, 95, 0.52, 2, true);
+        }
       }
     }
 
@@ -1494,7 +1695,11 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
       continue;
     }
     if (prop.kind === 'boss_rush_altar') {
-      if (state.endingCompleted && !state.activeBossId && dist(p.x, p.y, prop.x, prop.y) < 40) {
+      if (
+        (state.endingCompleted || state.postGameUnlocked || state.bossRush.inTemple) &&
+        !state.activeBossId &&
+        dist(p.x, p.y, prop.x, prop.y) < 42
+      ) {
         nearBossRush = true;
       }
       continue;
@@ -1551,6 +1756,9 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
       };
       if (closest.loreId && !state.discoveredLoreIds.includes(closest.loreId)) {
         state.discoveredLoreIds.push(closest.loreId);
+        if (state.discoveredLoreIds.length >= ALL_LORE_IDS.length) {
+          unlockMasterySeal(state, 'lore_scholar');
+        }
       }
       state.soundQueue.push({ type: 'lore_chime', intensity: 0.85 });
       spawnParticles(state, closest.x, closest.y - 8, 12, '#e6c373', 15, 45, 0.7, 2, true);
@@ -1564,6 +1772,9 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
     };
     if (closest.loreId && !state.discoveredLoreIds.includes(closest.loreId)) {
       state.discoveredLoreIds.push(closest.loreId);
+      if (state.discoveredLoreIds.length >= ALL_LORE_IDS.length) {
+        unlockMasterySeal(state, 'lore_scholar');
+      }
     }
     state.soundQueue.push({ type: 'lore_chime', intensity: 0.85 });
     spawnParticles(state, closest.x, closest.y - 8, 10, '#e6c373', 15, 45, 0.65, 2, true);
@@ -1599,6 +1810,8 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
         boss.introTimer = boss.introDuration;
         boss.state = 'intro';
         state.activeBossId = id;
+        state.bossFightShotsFired = 0;
+        state.bossFightShotsHit = 0;
         world.sealedBossId = id;
         world.sealedGateProgress = 0.08;
         // Immediately resolve player position against the newly sealed barriers
@@ -1808,7 +2021,8 @@ export function buildHudSnapshot(
   mutedOrMixer: boolean | AudioMixerSettings,
   musicMuted = false,
   hasSaveData = false,
-  gamepadActive = false
+  gamepadActive = false,
+  postGameUnlocked = false
 ): HudSnapshot {
   const mixer: AudioMixerSettings =
     typeof mutedOrMixer === 'boolean'
@@ -1870,21 +2084,21 @@ export function buildHudSnapshot(
           biomeId: state.zoneBanner.biomeId,
           name: state.zoneBanner.name,
           subtitle: state.zoneBanner.subtitle,
-          alpha: Math.min(1, state.zoneBanner.timer * 1.4, (3.1 - state.zoneBanner.timer) * 2.5),
+          alpha: Math.max(0, Math.min(1, state.zoneBanner.timer * 1.4, (3.1 - state.zoneBanner.timer) * 2.5)),
         }
       : null,
     passageBanner: state.passageBanner
       ? {
           passageId: state.passageBanner.passageId,
           element: state.passageBanner.element,
-          alpha: Math.min(1, state.passageBanner.timer * 1.2, (4.4 - state.passageBanner.timer) * 2.0),
+          alpha: Math.max(0, Math.min(1, state.passageBanner.timer * 1.2, (4.4 - state.passageBanner.timer) * 2.0)),
         }
       : null,
     sealedPassageHint: state.sealedPassageHint
       ? {
           passageId: state.sealedPassageHint.passageId,
           element: state.sealedPassageHint.element,
-          alpha: Math.min(1, state.sealedPassageHint.timer * 1.5, (2.6 - state.sealedPassageHint.timer) * 3.0),
+          alpha: Math.max(0, Math.min(1, state.sealedPassageHint.timer * 1.5, (2.6 - state.sealedPassageHint.timer) * 3.0)),
         }
       : null,
     interactPrompt:
@@ -1915,6 +2129,23 @@ export function buildHudSnapshot(
       completed: state.bossRush.completed,
       bestTimeSeconds: state.bossRush.bestTimeSeconds,
       newRecord: state.bossRush.newRecord,
+      launchedFromMenu: state.bossRush.launchedFromMenu,
+      inTemple: state.bossRush.inTemple,
+      immortalUsed: state.bossRush.immortalUsed,
+      bestSplitsMs: { ...state.bossRush.bestSplitsMs },
+      lastSplitDelta: state.bossRush.lastSplitDelta
+        ? {
+            bossId: state.bossRush.lastSplitDelta.bossId,
+            splitMs: state.bossRush.lastSplitDelta.splitMs,
+            deltaMs: state.bossRush.lastSplitDelta.deltaMs,
+            isBest: state.bossRush.lastSplitDelta.isBest,
+            alpha: Math.max(
+              0,
+              Math.min(1, state.bossRush.lastSplitDelta.timer * 1.6, (2.8 - state.bossRush.lastSplitDelta.timer) * 4.0)
+            ),
+          }
+        : null,
+      order: [...state.bossRush.order],
     },
     discoveredLoreIds: [...state.discoveredLoreIds],
     muted: mixer.masterMuted,
@@ -1939,7 +2170,19 @@ export function buildHudSnapshot(
     watcherEchoTimer: state.watcherEchoTimer,
     worldDrainProgress: state.worldDrainProgress,
     hasSaveData,
+    postGameUnlocked: postGameUnlocked || state.postGameUnlocked || state.endingCompleted,
     immortalMode: state.immortalMode,
+    immortalUsedInRun: state.immortalUsedInRun,
+    unlockedAchievements: [...state.unlockedAchievements],
+    achievementToast: state.achievementToast
+      ? {
+          id: state.achievementToast.id,
+          alpha: Math.max(
+            0,
+            Math.min(1, state.achievementToast.timer * 1.4, (3.6 - state.achievementToast.timer) * 3.5)
+          ),
+        }
+      : null,
     gamepadActive,
     isRematchActive: state.rematchBossId !== null,
   };

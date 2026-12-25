@@ -39,6 +39,25 @@ export const ALL_BOSS_IDS: BossId[] = [
   'furnace',
 ];
 
+/**
+ * Boss Rush gauntlet ordered smoothly by escalating difficulty:
+ * Tier 1 (warm-up -> slam test) -> Tier 2 (mid-gauntlet) -> Tier 3 (grand finale calamities).
+ */
+export const BOSS_RUSH_ORDER: BossId[] = [
+  'stag',
+  'king',
+  'colossus',
+  'guardian',
+  'choir',
+  'oracle',
+  'matriarch',
+  'leviathan',
+  'saint',
+  'worldroot',
+  'tide',
+  'furnace',
+];
+
 export const BOSS_PROGRESSION_TABLE: Record<BossId, BossProgressionMeta> = {
   // Earth
   guardian: { id: 'guardian', element: 'earth', tier: 1, prerequisite: null, unlocksPassage: 'earth_1_2' },

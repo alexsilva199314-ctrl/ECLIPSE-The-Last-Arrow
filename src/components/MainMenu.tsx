@@ -13,6 +13,7 @@ interface MainMenuProps {
   isPortrait?: boolean;
   touchControlsEnabled?: boolean;
   hasSaveData: boolean;
+  postGameUnlocked: boolean;
   savedBossesDefeated: number;
   isFullscreen: boolean;
   fullscreenSupported: boolean;
@@ -20,7 +21,11 @@ interface MainMenuProps {
   onToggleFullscreen: () => void;
   onContinue: () => void;
   onNewGame: () => void;
+  onOpenBossRush: () => void;
+  onOpenEncyclopedia: () => void;
   onOpenRanking: () => void;
+  onOpenControls: () => void;
+  onOpenSupport: () => void;
 }
 
 interface MenuMote {
@@ -42,6 +47,7 @@ export function MainMenu({
   isPortrait = false,
   touchControlsEnabled = false,
   hasSaveData,
+  postGameUnlocked,
   savedBossesDefeated,
   isFullscreen,
   fullscreenSupported,
@@ -49,7 +55,11 @@ export function MainMenu({
   onToggleFullscreen,
   onContinue,
   onNewGame,
+  onOpenBossRush,
+  onOpenEncyclopedia,
   onOpenRanking,
+  onOpenControls,
+  onOpenSupport,
 }: MainMenuProps) {
   const isMobilePortrait = isMobile && isPortrait;
   const isMobileLandscape = isMobile && !isPortrait;
@@ -235,21 +245,23 @@ export function MainMenu({
 
       {/* TITLE CREST & DARK-FANTASY NAVIGATION MENU */}
       <main
-        className={`relative z-20 flex-1 flex ${
+        className={`relative z-20 flex-1 min-h-0 flex ${
           isMobilePortrait
-            ? 'items-end justify-center pb-3 px-4'
+            ? 'items-end justify-center pb-3 px-4 overflow-y-auto'
             : isMobileLandscape
-              ? 'items-center px-5'
+              ? 'items-center px-5 py-1 overflow-y-auto'
               : 'items-center px-6 sm:px-14 lg:px-20'
         }`}
       >
         <div
           key={locale}
-          className={`animate-locale-swap w-full flex flex-col ${
+          className={`animate-locale-swap w-full flex flex-col my-auto ${
             isMobilePortrait
               ? 'max-w-[268px] items-center text-center gap-3'
               : isMobileLandscape
-                ? 'max-w-[244px] items-start gap-2'
+                ? postGameUnlocked
+                  ? 'max-w-[244px] items-start gap-1'
+                  : 'max-w-[244px] items-start gap-2'
                 : 'max-w-[390px] items-start gap-7'
           }`}
         >
@@ -339,7 +351,9 @@ export function MainMenu({
               isMobilePortrait
                 ? 'max-w-[260px] p-3 gap-2'
                 : isMobileLandscape
-                  ? 'max-w-[236px] p-2.5 gap-1.5'
+                  ? postGameUnlocked
+                    ? 'max-w-[236px] p-2 gap-1'
+                    : 'max-w-[236px] p-2.5 gap-1.5'
                   : 'max-w-[320px] p-5 gap-3'
             }`}
           >
@@ -360,7 +374,9 @@ export function MainMenu({
               }}
               className={`group relative w-full text-left border transition-all duration-200 flex items-center justify-between ${
                 isMobileLandscape
-                  ? 'px-3.5 py-2 min-h-[40px]'
+                  ? postGameUnlocked
+                    ? 'px-3 py-1 min-h-[34px]'
+                    : 'px-3.5 py-2 min-h-[40px]'
                   : isMobilePortrait
                     ? 'px-4 py-2.5 min-h-[44px]'
                     : 'px-5 py-3.5'
@@ -383,7 +399,11 @@ export function MainMenu({
                     isMobile ? 'text-[9px] tracking-[0.08em]' : 'text-[10px] tracking-[0.12em]'
                   } ${hasSaveData ? 'text-[#d9c084]' : 'text-[#66645e]'}`}
                 >
-                  {hasSaveData ? savedProgressLabel : t.menu.noSaveAvailable}
+                  {hasSaveData
+                    ? savedProgressLabel
+                    : postGameUnlocked
+                      ? t.menu.journeyCompletedHint
+                      : t.menu.noSaveAvailable}
                 </span>
               </span>
 
@@ -419,7 +439,9 @@ export function MainMenu({
               onClick={onNewGame}
               className={`group relative w-full text-left border transition-all duration-200 flex items-center justify-between cursor-pointer ${
                 isMobileLandscape
-                  ? 'px-3.5 py-2 min-h-[40px]'
+                  ? postGameUnlocked
+                    ? 'px-3 py-1 min-h-[30px]'
+                    : 'px-3.5 py-2 min-h-[40px]'
                   : isMobilePortrait
                     ? 'px-4 py-2.5 min-h-[44px]'
                     : 'px-5 py-3.5'
@@ -446,20 +468,117 @@ export function MainMenu({
               </svg>
             </button>
 
-            {/* RANKING — View global completion-time leaderboard */}
-            <button
-              type="button"
-              data-testid="ranking-button"
-              onClick={onOpenRanking}
-              className={`group relative w-full text-left border border-[#d6c39c]/36 bg-[#0d121c]/84 text-[#dcd3c0] hover:border-[#e6c373]/80 hover:text-[#fff3cf] hover:bg-[#151c2a]/92 transition-all duration-200 flex items-center justify-between cursor-pointer ${
-                isMobileLandscape
-                  ? 'px-3.5 py-2 min-h-[40px]'
-                  : isMobilePortrait
-                    ? 'px-4 py-2.5 min-h-[44px]'
-                    : 'px-5 py-3'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
+            {/* BOSS RUSH — Unlocked permanently after completing the game */}
+            {postGameUnlocked && (
+              <button
+                type="button"
+                data-testid="menu-boss-rush-button"
+                onClick={onOpenBossRush}
+                className={`group relative w-full text-left border border-[#d96d54]/62 bg-gradient-to-r from-[#d94d38]/18 via-[#14131c]/90 to-[#0d1018]/90 text-[#ffe9d6] hover:border-[#ff9b6a] hover:bg-[#d94d38]/28 hover:shadow-[0_0_20px_rgba(217,109,84,0.24)] transition-all duration-200 flex items-center justify-between cursor-pointer ${
+                  isMobileLandscape
+                    ? 'px-3 py-1 min-h-[30px]'
+                    : isMobilePortrait
+                      ? 'px-4 py-2 min-h-[40px]'
+                      : 'px-5 py-3'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4 shrink-0 text-[#ff9364] group-hover:text-[#ffc299] transition-colors"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    aria-hidden="true"
+                  >
+                    <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
+                    <path d="M13 19l6-6" />
+                    <path d="M16 16l4 4" />
+                    <path d="M19 21l2-2" />
+                    <path d="M14.5 6.5L18 3h3v3l-3.5 3.5" />
+                    <path d="M5 14l4 4" />
+                    <path d="M7 17l-3 3" />
+                  </svg>
+                  <span
+                    className={`font-display uppercase whitespace-nowrap ${
+                      isMobile ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
+                    }`}
+                  >
+                    {t.menu.bossRush}
+                  </span>
+                </span>
+                <svg
+                  viewBox="0 0 20 14"
+                  className="w-4 h-3 shrink-0 text-[#ff9b6a]/85 group-hover:text-[#ffd2b2] transition-transform duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                >
+                  <line x1="1" y1="7" x2="15" y2="7" stroke="currentColor" strokeWidth="1.4" />
+                  <polygon points="19,7 13,3.5 13,10.5" fill="currentColor" />
+                </svg>
+              </button>
+            )}
+
+            {/* ENCICLOPÉDIA — Complete lore, intro & ending cinematics (unlocked permanently after completion) */}
+            {postGameUnlocked && (
+              <button
+                type="button"
+                data-testid="menu-encyclopedia-button"
+                onClick={onOpenEncyclopedia}
+                className={`group relative w-full text-left border border-[#e6c373]/48 bg-[#0f1420]/88 text-[#ebe1cd] hover:border-[#ffe599] hover:text-[#fff6dc] hover:bg-[#182032]/92 transition-all duration-200 flex items-center justify-between cursor-pointer ${
+                  isMobileLandscape
+                    ? 'px-3 py-1 min-h-[30px]'
+                    : isMobilePortrait
+                      ? 'px-4 py-2 min-h-[40px]'
+                      : 'px-5 py-3'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4 shrink-0 text-[#e6c373]/90 group-hover:text-[#ffe599] transition-colors"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    aria-hidden="true"
+                  >
+                    <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22V5.5z" />
+                    <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5a2.5 2.5 0 0 1 2.5 2V5.5z" />
+                  </svg>
+                  <span
+                    className={`font-display uppercase whitespace-nowrap ${
+                      isMobile ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
+                    }`}
+                  >
+                    {t.menu.encyclopedia}
+                  </span>
+                </span>
+                <svg
+                  viewBox="0 0 20 14"
+                  className="w-4 h-3 shrink-0 text-[#e6c373]/78 group-hover:text-[#ffe599] transition-transform duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                >
+                  <line x1="1" y1="7" x2="15" y2="7" stroke="currentColor" strokeWidth="1.4" />
+                  <polygon points="19,7 13,3.5 13,10.5" fill="currentColor" />
+                </svg>
+              </button>
+            )}
+
+            {/* RANKING & CONTROLES — Side-by-side row so menu stays balanced even with post-game buttons unlocked */}
+            <div className="w-full grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="ranking-button"
+                onClick={onOpenRanking}
+                className={`group relative w-full text-left border border-[#d6c39c]/36 bg-[#0d121c]/84 text-[#dcd3c0] hover:border-[#e6c373]/80 hover:text-[#fff3cf] hover:bg-[#151c2a]/92 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer ${
+                  isMobileLandscape
+                    ? postGameUnlocked
+                      ? 'px-2.5 py-1 min-h-[30px]'
+                      : 'px-3 py-1.5 min-h-[34px]'
+                    : isMobilePortrait
+                      ? 'px-3 py-2 min-h-[40px]'
+                      : 'px-3.5 py-3'
+                }`}
+              >
                 <svg
                   viewBox="0 0 24 24"
                   className="w-4 h-4 shrink-0 text-[#e6c373]/85 group-hover:text-[#ffe599] transition-colors"
@@ -476,30 +595,59 @@ export function MainMenu({
                 </svg>
                 <span
                   className={`font-display uppercase whitespace-nowrap ${
-                    isMobile ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
+                    isMobile ? 'text-[11px] tracking-[0.14em]' : isCJK ? 'text-xs tracking-[0.2em]' : 'text-xs tracking-[0.16em]'
                   }`}
                 >
                   {t.menu.ranking}
                 </span>
-              </span>
-              <svg
-                viewBox="0 0 20 14"
-                className="w-4 h-3 shrink-0 text-[#d6c39c]/75 group-hover:text-[#ffe599] transition-transform duration-200 group-hover:translate-x-1"
-                aria-hidden="true"
+              </button>
+
+              <button
+                type="button"
+                data-testid="menu-controls-button"
+                onClick={onOpenControls}
+                className={`group relative w-full text-left border border-[#d6c39c]/36 bg-[#0d121c]/84 text-[#dcd3c0] hover:border-[#e6c373]/80 hover:text-[#fff3cf] hover:bg-[#151c2a]/92 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer ${
+                  isMobileLandscape
+                    ? postGameUnlocked
+                      ? 'px-2.5 py-1 min-h-[30px]'
+                      : 'px-3 py-1.5 min-h-[34px]'
+                    : isMobilePortrait
+                      ? 'px-3 py-2 min-h-[40px]'
+                      : 'px-3.5 py-3'
+                }`}
               >
-                <line x1="1" y1="7" x2="15" y2="7" stroke="currentColor" strokeWidth="1.4" />
-                <polygon points="19,7 13,3.5 13,10.5" fill="currentColor" />
-              </svg>
-            </button>
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-4 h-4 shrink-0 text-[#e6c373]/85 group-hover:text-[#ffe599] transition-colors"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="6" width="20" height="12" rx="2" />
+                  <path d="M6 12h4" />
+                  <path d="M8 10v4" />
+                  <circle cx="15.5" cy="11" r="1" fill="currentColor" />
+                  <circle cx="18" cy="13" r="1" fill="currentColor" />
+                </svg>
+                <span
+                  className={`font-display uppercase whitespace-nowrap ${
+                    isMobile ? 'text-[11px] tracking-[0.14em]' : isCJK ? 'text-xs tracking-[0.2em]' : 'text-xs tracking-[0.16em]'
+                  }`}
+                >
+                  {t.menu.controlsButton}
+                </span>
+              </button>
+            </div>
           </nav>
         </div>
       </main>
 
-      {/* BOTTOM CONTROLS BAR */}
+      {/* BOTTOM CONTROLS BAR + BOTTOM-RIGHT CREATOR CREDIT */}
       <footer
-        className={`relative z-20 w-full pb-safe flex justify-center ${
+        className={`relative z-20 w-full pb-safe flex flex-col sm:flex-row items-center justify-center gap-1 ${
           isMobilePortrait
-            ? 'px-4 pb-3 pt-1'
+            ? 'px-4 pb-2.5 pt-1'
             : isMobileLandscape
               ? 'px-5 pb-1.5 pt-0.5'
               : 'px-6 pb-5 pt-2'
@@ -511,11 +659,46 @@ export function MainMenu({
           className={`animate-locale-swap text-[#cfc7b5]/88 text-shadow-eclipse text-center ${
             isMobile
               ? 'text-[10px] tracking-[0.06em] leading-snug max-w-[330px] sm:max-w-lg'
-              : 'text-[11px] sm:text-[12px] tracking-[0.1em] max-w-5xl'
+              : 'text-[11px] sm:text-[12px] tracking-[0.1em] max-w-4xl sm:px-48'
           }`}
         >
           {isMobile || touchControlsEnabled ? t.controls.mobileHint : t.controls.hint}
         </p>
+
+        <div
+          className={`flex items-center gap-2.5 whitespace-nowrap ${
+            isMobilePortrait
+              ? 'self-end'
+              : isMobileLandscape
+                ? 'sm:absolute sm:right-5 sm:bottom-1.5'
+                : 'sm:absolute sm:right-6 sm:bottom-4'
+          }`}
+        >
+          <button
+            type="button"
+            data-testid="main-menu-support-button"
+            onClick={onOpenSupport}
+            className={`inline-flex items-center gap-1.5 border border-[#e6c373]/48 bg-[#0c1018]/84 text-[#f3e6c4] hover:border-[#ffe599] hover:bg-[#e6c373]/18 hover:text-[#fff6dc] transition-colors cursor-pointer whitespace-nowrap ${
+              isMobile ? 'px-2.5 py-1 text-[10px] tracking-[0.1em]' : 'px-3 py-1.5 text-[11px] tracking-[0.12em]'
+            } font-display uppercase`}
+          >
+            <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 text-[#e6c373] shrink-0" fill="currentColor" aria-hidden="true">
+              <path d="M10 17.2l-1.2-1.1C4.5 12.2 2 9.9 2 7a4.2 4.2 0 0 1 4.3-4.2c1.4 0 2.8.7 3.7 1.8.9-1.1 2.3-1.8 3.7-1.8A4.2 4.2 0 0 1 18 7c0 2.9-2.5 5.2-6.8 9.1L10 17.2z" />
+            </svg>
+            <span>{t.support.menuButton}</span>
+          </button>
+
+          <p
+            data-testid="main-menu-creator-credit"
+            className={`text-shadow-eclipse whitespace-nowrap ${
+              isMobilePortrait || isMobileLandscape
+                ? 'text-[10px] tracking-[0.06em] text-[#e0d4b8]/92'
+                : 'text-[11px] sm:text-xs tracking-[0.08em] text-[#e2d6bc]/92'
+            }`}
+          >
+            {t.menu.createdByCredit}
+          </p>
+        </div>
       </footer>
     </div>
   );

@@ -18,9 +18,11 @@ export interface NarrativeSaveData {
   endingCompleted: boolean;
   deaths: number;
   elapsedSeconds: number;
+  immortalUsedInRun: boolean;
 }
 
 export const NARRATIVE_STORAGE_KEY = 'eclipse_narrative_v2';
+export const POST_GAME_UNLOCKS_STORAGE_KEY = 'eclipse_post_game_unlocks_v1';
 const LEGACY_NARRATIVE_STORAGE_KEY = 'eclipse_narrative_v1';
 
 const VALID_BOSS_SET = new Set<string>(ALL_BOSS_IDS);
@@ -39,6 +41,7 @@ export function createDefaultNarrativeSave(): NarrativeSaveData {
     endingCompleted: false,
     deaths: 0,
     elapsedSeconds: 0,
+    immortalUsedInRun: false,
   };
 }
 
@@ -102,6 +105,7 @@ export function parseNarrativeSave(raw: string | null): NarrativeSaveData {
       endingCompleted: Boolean(parsed.endingCompleted),
       deaths,
       elapsedSeconds,
+      immortalUsedInRun: Boolean(parsed.immortalUsedInRun),
     };
   } catch {
     return createDefaultNarrativeSave();
@@ -110,9 +114,44 @@ export function parseNarrativeSave(raw: string | null): NarrativeSaveData {
 
 export class NarrativeManager {
   private data: NarrativeSaveData;
+  private postGameUnlocked: boolean;
 
-  constructor(initial?: NarrativeSaveData) {
+  constructor(initial?: NarrativeSaveData, initialPostGameUnlocked?: boolean) {
     this.data = initial ?? this.loadFromStorage();
+    this.postGameUnlocked =
+      typeof initialPostGameUnlocked === 'boolean'
+        ? initialPostGameUnlocked || this.data.endingCompleted
+        : this.loadPostGameUnlock() || this.data.endingCompleted;
+    if (this.data.endingCompleted) {
+      this.savePostGameUnlock(true);
+    }
+  }
+
+  private loadPostGameUnlock(): boolean {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) {
+        return false;
+      }
+      const raw = window.localStorage.getItem(POST_GAME_UNLOCKS_STORAGE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { gameCompleted?: boolean };
+      return Boolean(parsed?.gameCompleted);
+    } catch {
+      return false;
+    }
+  }
+
+  private savePostGameUnlock(unlocked: boolean): void {
+    if (!unlocked) return;
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      window.localStorage.setItem(
+        POST_GAME_UNLOCKS_STORAGE_KEY,
+        JSON.stringify({ gameCompleted: true })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
   }
 
   private loadFromStorage(): NarrativeSaveData {
@@ -153,10 +192,14 @@ export class NarrativeManager {
       endingCompleted: this.data.endingCompleted,
       deaths: this.data.deaths,
       elapsedSeconds: this.data.elapsedSeconds,
+      immortalUsedInRun: this.data.immortalUsedInRun,
     };
   }
 
   public hasSaveData(): boolean {
+    if (this.data.endingCompleted) {
+      return false;
+    }
     return (
       this.data.hasActiveSave ||
       this.data.defeatedBosses.length > 0 ||
@@ -191,6 +234,17 @@ export class NarrativeManager {
       this.data.deaths = cleanDeaths;
       this.data.elapsedSeconds = cleanElapsed;
       this.data.hasActiveSave = true;
+      this.save();
+    }
+  }
+
+  public getImmortalUsedInRun(): boolean {
+    return this.data.immortalUsedInRun;
+  }
+
+  public markImmortalUsedInRun(): void {
+    if (!this.data.immortalUsedInRun) {
+      this.data.immortalUsedInRun = true;
       this.save();
     }
   }
@@ -273,14 +327,21 @@ export class NarrativeManager {
   }
 
   public markEndingCompleted(): void {
-    if (!this.data.endingCompleted) {
+    this.postGameUnlocked = true;
+    this.savePostGameUnlock(true);
+    if (!this.data.endingCompleted || this.data.hasActiveSave) {
       this.data.endingCompleted = true;
+      this.data.hasActiveSave = false;
       this.save();
     }
   }
 
   public hasCompletedEnding(): boolean {
     return this.data.endingCompleted;
+  }
+
+  public hasPostGameUnlocked(): boolean {
+    return this.postGameUnlocked || this.data.endingCompleted;
   }
 
   public resetRunMemorials(): void {
@@ -291,7 +352,9 @@ export class NarrativeManager {
     this.data.endingCompleted = false;
     this.data.deaths = 0;
     this.data.elapsedSeconds = 0;
+    this.data.immortalUsedInRun = false;
     this.data.hasActiveSave = true;
+    // IMPORTANT: Never clear this.postGameUnlocked or POST_GAME_UNLOCKS_STORAGE_KEY
     this.save();
   }
 }

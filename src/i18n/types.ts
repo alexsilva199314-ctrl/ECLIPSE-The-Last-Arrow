@@ -1,3 +1,5 @@
+import type { KeyboardAction, TouchControlId } from '../game/controls/ControlConfig';
+import type { AchievementId } from '../game/progression/MasterySeals';
 import type { BiomeId, BossId, ElementId } from '../game/types';
 
 export type Locale = 'pt-BR' | 'en' | 'zh-CN';
@@ -91,6 +93,12 @@ export interface Translations {
     confirmRestartBody: string;
     confirmAction: string;
     cancelAction: string;
+    bossRush: string;
+    encyclopedia: string;
+    journeyCompletedHint: string;
+    controlsButton: string;
+    configureControls: string;
+    createdByCredit: string;
   };
   ranking: {
     title: string;
@@ -134,6 +142,8 @@ export interface Translations {
     bossFilterLabel: string;
     registerBossRushTitle: string;
     viewBossRushRanking: string;
+    anonymousNote: string;
+    immortalBlockedNotice: string;
   };
   intro: {
     lines: [string, string, string, string, string, string];
@@ -156,6 +166,39 @@ export interface Translations {
     tutorialArrow: string;
     tutorialRecall: string;
     tutorialRoll: string;
+  };
+  controlsConfig: {
+    title: string;
+    subtitle: string;
+    tabKeyboard: string;
+    tabGamepad: string;
+    tabTouch: string;
+    keyboardHint: string;
+    pressAnyKey: string;
+    pressGamepadBtn: string;
+    resetDefaults: string;
+    done: string;
+    gamepadStatusLabel: string;
+    gamepadConnected: string;
+    gamepadDisconnected: string;
+    swapSticks: string;
+    stickDeadzone: string;
+    touchVisualEditorCardTitle: string;
+    touchVisualEditorCardDesc: string;
+    openTouchEditor: string;
+    touchEditorTitle: string;
+    touchEditorHint: string;
+    sizeLabel: string;
+    opacityLabel: string;
+    touchScaleSummary: string;
+    orientationLandscape: string;
+    orientationPortrait: string;
+    mouseLeft: string;
+    mouseRight: string;
+    mouseMiddle: string;
+    spaceKey: string;
+    actions: Record<KeyboardAction, string>;
+    touchControls: Record<TouchControlId, string>;
   };
   mobile: {
     move: string;
@@ -215,6 +258,33 @@ export interface Translations {
     playAgain: string;
     exitBossRush: string;
     nextGuardian: string;
+    templeTitle: string;
+    templeSubtitle: string;
+    templeHudBadge: string;
+    templePlaqueTitle: string;
+    templePlaqueText: string;
+    restartRunButton: string;
+    returnToTemple: string;
+    difficultyOrderNote: string;
+    splitPbBadge: string;
+  };
+  encyclopedia: {
+    title: string;
+    subtitle: string;
+    tabMemorials: string;
+    tabLore: string;
+    tabCinematics: string;
+    tabAchievements: string;
+    introTitle: string;
+    introDescription: string;
+    endingTitle: string;
+    endingDescription: string;
+    watchVideo: string;
+    returnToEncyclopedia: string;
+    achievementsSubtitle: string;
+    achievementUnlockedToast: string;
+    achievementLocked: string;
+    achievements: Record<AchievementId, { title: string; description: string }>;
   };
   elements: Record<ElementId, string>;
   passages: {
@@ -259,5 +329,23 @@ export interface Translations {
   biomes: Record<BiomeId, { name: string; subtitle: string }>;
   bosses: Record<BossId, { name: string; shortName: string; epithet: string; remaining: string; defeated: string }>;
   lore: Record<LoreId, { title: string; text: string }>;
+  support: {
+    menuButton: string;
+    title: string;
+    subtitle: string;
+    tabKofi: string;
+    tabPix: string;
+    kofiTitle: string;
+    kofiDescription: string;
+    openKofiButton: string;
+    copyKofiLink: string;
+    pixDescription: string;
+    pixFreeAmount: string;
+    pixKeyLabel: string;
+    copyPixKey: string;
+    copyPixBrCode: string;
+    copied: string;
+    thankYouNote: string;
+  };
   languages: Record<Locale, string>;
 }
