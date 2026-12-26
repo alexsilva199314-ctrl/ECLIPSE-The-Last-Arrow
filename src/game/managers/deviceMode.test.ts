@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computeCanvasProjection, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../renderer';
-import { createInitialGameState, stepGameState } from '../simulation';
+import {
+  createInitialGameState,
+  resolveManualTouchDrawAngle,
+  stepGameState,
+} from '../simulation';
 import type { InputState } from '../types';
 import { createWorld } from '../world';
 import { detectMobileDevice } from './DeviceModeManager';
@@ -181,4 +185,61 @@ test('mobile arrow fires along aimed direction and never snaps to walking direct
     `Arrow must fly in aimed direction (${aimedAngle.toFixed(3)}), not walking direction (0); got ${firedAngle.toFixed(3)}`
   );
 });
+
+test('touch draw aiming is strictly manual and never auto-aims or bends toward an active boss weak point', () => {
+  const world = createWorld();
+  const state = createInitialGameState(null, true);
+  const boss = state.bosses.guardian;
+  state.activeBossId = 'guardian';
+  boss.active = true;
+  boss.introTimer = 0;
+  boss.weakExposed = true;
+  boss.weakExposeAmount = 1;
+  boss.state = 'recover';
+  boss.stateTimer = 5;
+
+  // Position player south of the boss, facing strictly EAST (0 rad) — away from the boss to the north (-π/2)
+  state.player.x = boss.x;
+  state.player.y = boss.y + 80;
+  state.player.aimAngle = 0;
+
+  // Starting a quick-tap touch draw without dragging must preserve manual facing (0 rad), never snap to boss (-π/2)
+  const resolvedQuickTapAngle = resolveManualTouchDrawAngle(state.player.aimAngle, undefined);
+  assert.equal(resolvedQuickTapAngle, 0, 'Quick-tap draw must keep manual aimAngle with zero boss auto-aim');
+  assert.equal(
+    resolveManualTouchDrawAngle(state.player.aimAngle, Math.PI / 3),
+    Math.PI / 3,
+    'Explicit drag angle must be respected verbatim'
+  );
+
+  // Fire using that manual angle and confirm the arrow flies strictly straight east with zero magnetism toward the boss
+  const input = createEmptyInput();
+  input.touchAimActive = true;
+  input.touchAimAngle = resolvedQuickTapAngle;
+  input.shootHeld = true;
+  input.shootJustPressed = true;
+  stepGameState(state, world, input, 1 / 60);
+  input.shootJustPressed = false;
+  for (let i = 0; i < 6; i++) {
+    stepGameState(state, world, input, 1 / 60);
+  }
+  input.shootHeld = false;
+  input.shootJustReleased = true;
+  stepGameState(state, world, input, 1 / 60);
+  input.shootJustReleased = false;
+  input.touchAimActive = false;
+
+  assert.equal(state.arrow.state, 'flying');
+  const launchAngle = Math.atan2(state.arrow.vy, state.arrow.vx);
+  assert.ok(Math.abs(launchAngle) < 0.001, `Arrow must launch strictly east (0 rad), got ${launchAngle}`);
+
+  // Step flight for 12 frames — arrow trajectory must never bend toward the boss or hit its weak point
+  const initialSeals = boss.sealsRemaining;
+  for (let i = 0; i < 12; i++) {
+    stepGameState(state, world, input, 1 / 60);
+  }
+  assert.equal(boss.sealsRemaining, initialSeals, 'Off-target manual shot must not magnetize into boss');
+  assert.ok(Math.abs(state.arrow.vy) < 0.001, 'Flying arrow must have zero vertical homing/magnetism toward boss');
+});
+
 

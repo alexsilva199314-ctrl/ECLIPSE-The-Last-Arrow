@@ -1065,6 +1065,20 @@ export function stepGameState(
   }
 }
 
+/**
+ * Resolves the manual touch-draw aim angle: uses an explicit drag angle when provided,
+ * otherwise preserves the player's current manual facing/aim angle with zero auto-aim.
+ */
+export function resolveManualTouchDrawAngle(
+  currentAimAngle: number,
+  explicitAngleRad?: number
+): number {
+  if (typeof explicitAngleRad === 'number' && Number.isFinite(explicitAngleRad)) {
+    return explicitAngleRad;
+  }
+  return currentAimAngle;
+}
+
 function stepPlayer(state: GameState, world: WorldData, input: InputState, dt: number): void {
   const p = state.player;
   p.invulnTimer = Math.max(0, p.invulnTimer - dt);

@@ -25,6 +25,7 @@ import {
   killPlayer,
   resetForRetry,
   resetFullRun,
+  resolveManualTouchDrawAngle,
   returnToTomb,
   startBossRematch,
   startBossRush,
@@ -725,34 +726,12 @@ export class GameEngine {
     this.input.moveY = Math.max(-1, Math.min(1, y));
   }
 
-  /**
-   * Computes a smart fallback aim angle for quick-tap mobile shots (without dragging):
-   * aims toward an active boss's weak point if in combat, else keeps the archer's facing angle.
-   */
-  public getQuickTapAimAngle(): number {
-    const p = this.state.player;
-    if (this.state.activeBossId) {
-      const boss = this.state.bosses[this.state.activeBossId];
-      if (boss && boss.active && !boss.defeated && !boss.dying) {
-        const tx = boss.x + boss.weakOffset.x;
-        const ty = boss.y + boss.weakOffset.y;
-        return Math.atan2(ty - p.y, tx - p.x);
-      }
-    }
-    return p.aimAngle;
-  }
-
   public touchStartDraw(angleRad?: number): void {
     this.audio.unlock();
     this.gamepadActive = false;
     if (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') return;
-    if (typeof angleRad === 'number' && Number.isFinite(angleRad)) {
-      this.input.touchAimActive = true;
-      this.input.touchAimAngle = angleRad;
-    } else {
-      this.input.touchAimActive = true;
-      this.input.touchAimAngle = this.getQuickTapAimAngle();
-    }
+    this.input.touchAimActive = true;
+    this.input.touchAimAngle = resolveManualTouchDrawAngle(this.state.player.aimAngle, angleRad);
     this.input.shootHeld = true;
     this.input.shootJustPressed = true;
   }
