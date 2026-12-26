@@ -11,6 +11,7 @@ interface MainMenuProps {
   isCJK: boolean;
   isMobile?: boolean;
   isPortrait?: boolean;
+  viewportHeight?: number;
   touchControlsEnabled?: boolean;
   hasSaveData: boolean;
   postGameUnlocked: boolean;
@@ -46,6 +47,7 @@ export function MainMenu({
   isCJK,
   isMobile = false,
   isPortrait = false,
+  viewportHeight = 900,
   touchControlsEnabled = false,
   hasSaveData,
   postGameUnlocked,
@@ -64,7 +66,8 @@ export function MainMenu({
   onOpenBugReport,
 }: MainMenuProps) {
   const isMobilePortrait = isMobile && isPortrait;
-  const isMobileLandscape = isMobile && !isPortrait;
+  const isMobileLandscape = (isMobile && !isPortrait) || (!isPortrait && viewportHeight <= 560);
+  const isCompactControl = isMobile || isMobileLandscape;
   const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [breath, setBreath] = useState(0);
@@ -208,7 +211,7 @@ export function MainMenu({
 
       {/* TOP HEADER BAR: Language selector on top + Fullscreen */}
       <header
-        className={`relative z-20 w-full flex items-center justify-between pt-safe px-safe ${
+        className={`relative z-20 shrink-0 w-full flex items-center justify-between pt-safe px-safe ${
           isMobilePortrait
             ? 'px-3.5 pt-3'
             : isMobileLandscape
@@ -216,7 +219,7 @@ export function MainMenu({
               : 'px-5 sm:px-8 pt-4 sm:pt-5'
         }`}
       >
-        {!isMobile && (
+        {!isCompactControl && (
           <div className="hidden sm:flex items-center gap-3 opacity-80">
             <span className="w-2 h-2 rotate-45 border border-[#e6c373]/75 bg-[#e6c373]/25" aria-hidden="true" />
             <span className="w-12 h-px bg-gradient-to-r from-[#e6c373]/65 to-transparent" aria-hidden="true" />
@@ -231,7 +234,7 @@ export function MainMenu({
             locale={locale}
             onChange={onLocaleChange}
             labels={t.languages}
-            compact={isMobile}
+            compact={isCompactControl}
           />
           {fullscreenSupported && (
             <FullscreenButton
@@ -239,7 +242,7 @@ export function MainMenu({
               onToggle={onToggleFullscreen}
               enterLabel={t.menu.enterFullscreen}
               exitLabel={t.menu.exitFullscreen}
-              compact={isMobile}
+              compact={isCompactControl}
             />
           )}
         </div>
@@ -247,11 +250,11 @@ export function MainMenu({
 
       {/* TITLE CREST & DARK-FANTASY NAVIGATION MENU */}
       <main
-        className={`relative z-20 flex-1 min-h-0 flex ${
+        className={`relative z-20 flex-1 min-h-0 flex overflow-y-auto ${
           isMobilePortrait
-            ? 'items-end justify-center pb-3 px-4 overflow-y-auto'
+            ? 'items-end justify-center pb-3 px-4'
             : isMobileLandscape
-              ? 'items-center px-5 py-1 overflow-y-auto'
+              ? 'items-center px-5 py-1'
               : 'items-center px-6 sm:px-14 lg:px-20'
         }`}
       >
@@ -391,14 +394,14 @@ export function MainMenu({
               <span className="flex flex-col gap-0.5 min-w-0">
                 <span
                   className={`font-display uppercase whitespace-nowrap ${
-                    isMobile ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
+                    isCompactControl ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
                   }`}
                 >
                   {t.menu.continue}
                 </span>
                 <span
-                  className={`font-mono-hud truncate ${
-                    isMobile ? 'text-[9px] tracking-[0.08em]' : 'text-[10px] tracking-[0.12em]'
+                  className={`font-mono-hud leading-tight ${
+                    isCompactControl ? 'text-[9px] tracking-[0.04em]' : 'text-[10px] tracking-[0.1em]'
                   } ${hasSaveData ? 'text-[#d9c084]' : 'text-[#66645e]'}`}
                 >
                   {hasSaveData
@@ -455,7 +458,7 @@ export function MainMenu({
             >
               <span
                 className={`font-display uppercase whitespace-nowrap ${
-                  isMobile ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
+                  isCompactControl ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
                 }`}
               >
                 {t.menu.newGame}
@@ -503,7 +506,7 @@ export function MainMenu({
                   </svg>
                   <span
                     className={`font-display uppercase whitespace-nowrap ${
-                      isMobile ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
+                      isCompactControl ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
                     }`}
                   >
                     {t.menu.bossRush}
@@ -548,7 +551,7 @@ export function MainMenu({
                   </svg>
                   <span
                     className={`font-display uppercase whitespace-nowrap ${
-                      isMobile ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
+                      isCompactControl ? 'text-xs tracking-[0.18em]' : isCJK ? 'text-sm tracking-[0.24em]' : 'text-sm tracking-[0.22em]'
                     }`}
                   >
                     {t.menu.encyclopedia}
@@ -597,7 +600,7 @@ export function MainMenu({
                 </svg>
                 <span
                   className={`font-display uppercase whitespace-nowrap ${
-                    isMobile ? 'text-[11px] tracking-[0.14em]' : isCJK ? 'text-xs tracking-[0.2em]' : 'text-xs tracking-[0.16em]'
+                    isCompactControl ? 'text-[11px] tracking-[0.14em]' : isCJK ? 'text-xs tracking-[0.2em]' : 'text-xs tracking-[0.16em]'
                   }`}
                 >
                   {t.menu.ranking}
@@ -634,7 +637,7 @@ export function MainMenu({
                 </svg>
                 <span
                   className={`font-display uppercase whitespace-nowrap ${
-                    isMobile ? 'text-[11px] tracking-[0.14em]' : isCJK ? 'text-xs tracking-[0.2em]' : 'text-xs tracking-[0.16em]'
+                    isCompactControl ? 'text-[11px] tracking-[0.14em]' : isCJK ? 'text-xs tracking-[0.2em]' : 'text-xs tracking-[0.16em]'
                   }`}
                 >
                   {t.menu.controlsButton}
@@ -647,7 +650,7 @@ export function MainMenu({
 
       {/* BOTTOM CONTROLS BAR + BOTTOM-RIGHT ACTIONS & CREATOR CREDIT */}
       <footer
-        className={`relative z-20 w-full pb-safe flex flex-col sm:flex-row items-center sm:justify-between gap-2 sm:gap-4 ${
+        className={`relative z-20 shrink-0 w-full pb-safe flex flex-col sm:flex-row items-center sm:justify-between gap-2 sm:gap-4 ${
           isMobilePortrait
             ? 'px-3.5 pb-2.5 pt-1'
             : isMobileLandscape
@@ -659,7 +662,7 @@ export function MainMenu({
           key={`hint-${locale}-${isMobile || touchControlsEnabled ? 'm' : 'd'}`}
           data-testid="menu-controls-hint"
           className={`animate-locale-swap text-[#cfc7b5]/88 text-shadow-eclipse ${
-            isMobile
+            isCompactControl
               ? 'text-[10px] tracking-[0.06em] leading-snug text-center sm:text-left max-w-[330px] sm:max-w-md'
               : 'text-[11px] sm:text-[12px] tracking-[0.08em] text-center sm:text-left'
           }`}
@@ -673,7 +676,7 @@ export function MainMenu({
             data-testid="main-menu-bug-report-button"
             onClick={onOpenBugReport}
             className={`inline-flex items-center gap-1.5 border border-[#d6c39c]/38 bg-[#0c1018]/84 text-[#ded5c3] hover:border-[#e6c373]/85 hover:bg-[#e6c373]/14 hover:text-[#fff4d4] transition-colors cursor-pointer whitespace-nowrap ${
-              isMobile ? 'px-2.5 py-1 text-[10px] tracking-[0.1em]' : 'px-3 py-1.5 text-[11px] tracking-[0.12em]'
+              isCompactControl ? 'px-2.5 py-1 text-[10px] tracking-[0.1em]' : 'px-3 py-1.5 text-[11px] tracking-[0.12em]'
             } font-display uppercase`}
           >
             <svg
@@ -696,7 +699,7 @@ export function MainMenu({
             data-testid="main-menu-support-button"
             onClick={onOpenSupport}
             className={`inline-flex items-center gap-1.5 border border-[#e6c373]/48 bg-[#0c1018]/84 text-[#f3e6c4] hover:border-[#ffe599] hover:bg-[#e6c373]/18 hover:text-[#fff6dc] transition-colors cursor-pointer whitespace-nowrap ${
-              isMobile ? 'px-2.5 py-1 text-[10px] tracking-[0.1em]' : 'px-3 py-1.5 text-[11px] tracking-[0.12em]'
+              isCompactControl ? 'px-2.5 py-1 text-[10px] tracking-[0.1em]' : 'px-3 py-1.5 text-[11px] tracking-[0.12em]'
             } font-display uppercase`}
           >
             <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 text-[#e6c373] shrink-0" fill="currentColor" aria-hidden="true">

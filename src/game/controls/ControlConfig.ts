@@ -121,7 +121,7 @@ export const DEFAULT_TOUCH_PORTRAIT: TouchOrientationLayout = {
   joystick: { xPct: 22, yPct: 83, scale: 1.0 },
   shoot: { xPct: 80, yPct: 83, scale: 1.0 },
   dodge: { xPct: 58, yPct: 87, scale: 1.0 },
-  recall: { xPct: 82, yPct: 68, scale: 1.0 },
+  recall: { xPct: 82, yPct: 71, scale: 1.0 },
   interact: { xPct: 50, yPct: 62, scale: 1.0 },
 };
 

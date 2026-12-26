@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   resetTouchLayout,
   TOUCH_CONTROL_ORDER,
@@ -34,6 +34,19 @@ export function TouchLayoutEditor({
   } | null>(null);
 
   const selectedPlacement = layout[selectedId];
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
 
   const getControlName = (id: TouchControlId): string => {
     switch (id) {

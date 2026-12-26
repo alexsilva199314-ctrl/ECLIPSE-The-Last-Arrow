@@ -735,6 +735,7 @@ function AppContent() {
           isCJK={isCJK}
           isMobile={device.isMobile}
           isPortrait={device.isPortrait}
+          viewportHeight={device.viewportHeight}
           touchControlsEnabled={touchControlsEnabled}
           hasSaveData={hud.hasSaveData}
           postGameUnlocked={hud.postGameUnlocked}
@@ -902,8 +903,57 @@ function AppContent() {
             </div>
           </div>
 
-          {/* Transient upper-center banners (area arrival / boss vanquished / passage unlocked) */}
-          <div className="flex-1 flex flex-col items-center justify-start pt-8 sm:pt-10 pointer-events-none gap-3">
+          {/* Transient upper-center banners (area arrival / boss vanquished / passage unlocked / portrait touch boss header) */}
+          <div
+            className={`flex-1 flex flex-col items-center justify-start pointer-events-none gap-3 ${
+              touchControlsEnabled && device.isPortrait && hud.activeBoss
+                ? 'pt-2'
+                : 'pt-8 sm:pt-10'
+            }`}
+          >
+            {touchControlsEnabled &&
+              device.isPortrait &&
+              hud.activeBoss &&
+              activeBossLocalized &&
+              !hud.activeBoss.introActive &&
+              !hud.activeBoss.dying && (
+                <div
+                  key={`boss-top-${locale}-${hud.activeBoss.id}`}
+                  className="flex flex-col items-center text-center gap-0.5 px-3"
+                >
+                  <h2
+                    className="font-display text-base tracking-[0.16em] text-[#f2ebdd] text-shadow-eclipse leading-tight"
+                    data-testid="active-boss-name"
+                  >
+                    {activeBossLocalized.name}
+                  </h2>
+                  <p className="text-[10px] italic tracking-[0.08em] text-[#c7beaa] text-shadow-eclipse">
+                    {hud.activeBoss.weakExposed ? t.hud.weakPointExposed : activeBossLocalized.epithet}
+                  </p>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    {Array.from({ length: hud.activeBoss.maxSeals }).map((_, idx) => {
+                      const intact = idx < hud.activeBoss!.sealsRemaining;
+                      return (
+                        <svg key={idx} viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
+                          <polygon
+                            points="12,2 22,12 12,22 2,12"
+                            fill={
+                              intact
+                                ? hud.activeBoss!.weakExposed
+                                  ? '#fff0b3'
+                                  : '#c94b5a'
+                                : 'rgba(15,18,24,0.5)'
+                            }
+                            stroke={hud.activeBoss!.weakExposed ? '#ffffff' : '#d4c39c'}
+                            strokeWidth="1.5"
+                          />
+                        </svg>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
             {zoneText && hud.zoneBanner && !hud.activeBoss && (
               <div
                 key={`zone-${locale}-${hud.zoneBanner.biomeId}`}
@@ -1107,7 +1157,11 @@ function AppContent() {
               </div>
             )}
 
-            {hud.activeBoss && activeBossLocalized && !hud.activeBoss.introActive && !hud.activeBoss.dying && (
+            {!(touchControlsEnabled && device.isPortrait) &&
+              hud.activeBoss &&
+              activeBossLocalized &&
+              !hud.activeBoss.introActive &&
+              !hud.activeBoss.dying && (
               <div
                 key={`boss-${locale}-${hud.activeBoss.id}`}
                 className="flex flex-col items-center text-center gap-1"
