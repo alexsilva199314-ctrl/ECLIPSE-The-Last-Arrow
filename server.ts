@@ -188,10 +188,26 @@ async function startServer(): Promise<void> {
       res.type('application/javascript; charset=utf-8').send(NOOP_VITE_CLIENT_MODULE);
     });
 
+    // Self-cleaning dev SW stub in case an older preview session registered /dev-sw.js
+    app.get('/dev-sw.js', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.type('application/javascript; charset=utf-8').send(`
+        self.addEventListener('install', () => self.skipWaiting());
+        self.addEventListener('activate', (event) => {
+          event.waitUntil((async () => {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+            await self.registration.unregister();
+          })());
+        });
+      `);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        allowedHosts: true,
         hmr: false,
         ws: false,
       },

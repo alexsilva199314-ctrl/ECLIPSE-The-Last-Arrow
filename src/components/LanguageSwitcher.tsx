@@ -9,7 +9,7 @@ interface LanguageSwitcherProps {
 
 function FlagBR() {
   return (
-    <svg viewBox="0 0 24 16" className="w-5 h-[13px] block rounded-[1px]" aria-hidden="true">
+    <svg viewBox="0 0 24 16" className="w-5 h-[0.8125rem] block rounded-[1px]" aria-hidden="true">
       <rect width="24" height="16" fill="#009c3b" />
       <polygon points="12,2.2 21.2,8 12,13.8 2.8,8" fill="#ffdf00" />
       <circle cx="12" cy="8" r="3.4" fill="#002776" />
@@ -20,7 +20,7 @@ function FlagBR() {
 
 function FlagUS() {
   return (
-    <svg viewBox="0 0 24 16" className="w-5 h-[13px] block rounded-[1px]" aria-hidden="true">
+    <svg viewBox="0 0 24 16" className="w-5 h-[0.8125rem] block rounded-[1px]" aria-hidden="true">
       <rect width="24" height="16" fill="#b22234" />
       <rect y="2" width="24" height="1.6" fill="#f5f5f5" />
       <rect y="5.2" width="24" height="1.6" fill="#f5f5f5" />
@@ -42,7 +42,7 @@ function FlagUS() {
 
 function FlagCN() {
   return (
-    <svg viewBox="0 0 24 16" className="w-5 h-[13px] block rounded-[1px]" aria-hidden="true">
+    <svg viewBox="0 0 24 16" className="w-5 h-[0.8125rem] block rounded-[1px]" aria-hidden="true">
       <rect width="24" height="16" fill="#de2910" />
       <polygon
         points="4.8,2.2 5.4,4.0 7.3,4.0 5.8,5.1 6.4,6.9 4.8,5.8 3.2,6.9 3.8,5.1 2.3,4.0 4.2,4.0"

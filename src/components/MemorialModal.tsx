@@ -161,7 +161,7 @@ export function MemorialModal({ bossId, t, isCJK, onClose, onRematch }: Memorial
 
         <div className="flex flex-col items-center gap-2">
           <MemorialEmblem bossId={bossId} />
-          <span className="font-mono-hud text-[10px] tracking-[0.28em] uppercase text-[#a99e8b]">
+          <span className="font-mono-hud text-[0.625rem] tracking-[0.28em] uppercase text-[#a99e8b]">
             {t.memorial.monumentLabel}
           </span>
           <h2
@@ -176,7 +176,7 @@ export function MemorialModal({ bossId, t, isCJK, onClose, onRematch }: Memorial
         </div>
 
         <div
-          className="w-full flex flex-col gap-3.5 text-left sm:text-center min-h-[168px] cursor-pointer"
+          className="w-full flex flex-col gap-3.5 text-left sm:text-center min-h-[10.5rem] cursor-pointer"
           onClick={() => {
             if (!fullyRevealed) setVisibleChars(fullText.length);
           }}
@@ -186,7 +186,7 @@ export function MemorialModal({ bossId, t, isCJK, onClose, onRematch }: Memorial
             return (
               <p
                 key={idx}
-                className="text-sm sm:text-[15px] leading-relaxed text-[#dbd3c3]"
+                className="text-sm sm:text-[0.9375rem] leading-relaxed text-[#dbd3c3]"
                 style={{ opacity: txt.length > 0 ? 1 : 0 }}
               >
                 {txt || '\u00A0'}

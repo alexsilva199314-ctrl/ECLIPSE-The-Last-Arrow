@@ -13,8 +13,6 @@ export type KeyboardAction =
 
 export type GamepadAction = 'shoot' | 'roll' | 'recall' | 'interact' | 'pause';
 
-export type TouchControlId = 'joystick' | 'shoot' | 'dodge' | 'recall' | 'interact';
-
 export type KeyboardBindings = Record<KeyboardAction, string>;
 
 export interface GamepadBindings {
@@ -28,28 +26,10 @@ export interface GamepadBindings {
   isCustom: boolean;
 }
 
-export interface TouchControlPlacement {
-  /** Center X position as percentage of viewport width (7..93) */
-  xPct: number;
-  /** Center Y position as percentage of viewport height (12..92) */
-  yPct: number;
-  /** Uniform scale multiplier (0.7..1.5) */
-  scale: number;
-}
-
-export type TouchOrientationLayout = Record<TouchControlId, TouchControlPlacement>;
-
-export interface TouchLayoutConfig {
-  landscape: TouchOrientationLayout;
-  portrait: TouchOrientationLayout;
-  opacity: number;
-}
-
 export interface ControlConfig {
   version: 1;
   keyboard: KeyboardBindings;
   gamepad: GamepadBindings;
-  touch: TouchLayoutConfig;
 }
 
 export const CONTROL_CONFIG_STORAGE_KEY = 'eclipse_last_arrow_controls_v1';
@@ -74,14 +54,6 @@ export const GAMEPAD_ACTION_ORDER: GamepadAction[] = [
   'recall',
   'interact',
   'pause',
-];
-
-export const TOUCH_CONTROL_ORDER: TouchControlId[] = [
-  'joystick',
-  'shoot',
-  'dodge',
-  'recall',
-  'interact',
 ];
 
 export const DEFAULT_KEYBOARD_BINDINGS: KeyboardBindings = {
@@ -109,65 +81,11 @@ export const DEFAULT_GAMEPAD_BINDINGS: GamepadBindings = {
   isCustom: false,
 };
 
-export const DEFAULT_TOUCH_LANDSCAPE: TouchOrientationLayout = {
-  joystick: { xPct: 14, yPct: 76, scale: 1.0 },
-  shoot: { xPct: 89, yPct: 78, scale: 1.0 },
-  dodge: { xPct: 76, yPct: 83, scale: 1.0 },
-  recall: { xPct: 88, yPct: 55, scale: 1.0 },
-  interact: { xPct: 50, yPct: 75, scale: 1.0 },
-};
-
-export const DEFAULT_TOUCH_PORTRAIT: TouchOrientationLayout = {
-  joystick: { xPct: 22, yPct: 83, scale: 1.0 },
-  shoot: { xPct: 80, yPct: 83, scale: 1.0 },
-  dodge: { xPct: 58, yPct: 87, scale: 1.0 },
-  recall: { xPct: 82, yPct: 71, scale: 1.0 },
-  interact: { xPct: 50, yPct: 62, scale: 1.0 },
-};
-
 export function createDefaultControlConfig(): ControlConfig {
   return {
     version: 1,
     keyboard: { ...DEFAULT_KEYBOARD_BINDINGS },
     gamepad: { ...DEFAULT_GAMEPAD_BINDINGS },
-    touch: {
-      landscape: {
-        joystick: { ...DEFAULT_TOUCH_LANDSCAPE.joystick },
-        shoot: { ...DEFAULT_TOUCH_LANDSCAPE.shoot },
-        dodge: { ...DEFAULT_TOUCH_LANDSCAPE.dodge },
-        recall: { ...DEFAULT_TOUCH_LANDSCAPE.recall },
-        interact: { ...DEFAULT_TOUCH_LANDSCAPE.interact },
-      },
-      portrait: {
-        joystick: { ...DEFAULT_TOUCH_PORTRAIT.joystick },
-        shoot: { ...DEFAULT_TOUCH_PORTRAIT.shoot },
-        dodge: { ...DEFAULT_TOUCH_PORTRAIT.dodge },
-        recall: { ...DEFAULT_TOUCH_PORTRAIT.recall },
-        interact: { ...DEFAULT_TOUCH_PORTRAIT.interact },
-      },
-      opacity: 0.92,
-    },
-  };
-}
-
-export function clampTouchPlacement(p: Partial<TouchControlPlacement>, fallback: TouchControlPlacement): TouchControlPlacement {
-  const xPct = Number.isFinite(p.xPct) ? Math.max(7, Math.min(93, Number(p.xPct))) : fallback.xPct;
-  const yPct = Number.isFinite(p.yPct) ? Math.max(12, Math.min(92, Number(p.yPct))) : fallback.yPct;
-  const scale = Number.isFinite(p.scale) ? Math.max(0.7, Math.min(1.5, Math.round(Number(p.scale) * 20) / 20)) : fallback.scale;
-  return { xPct, yPct, scale };
-}
-
-function sanitizeTouchOrientation(
-  raw: unknown,
-  defaults: TouchOrientationLayout
-): TouchOrientationLayout {
-  const obj = raw && typeof raw === 'object' ? (raw as Record<string, Partial<TouchControlPlacement>>) : {};
-  return {
-    joystick: clampTouchPlacement(obj.joystick ?? {}, defaults.joystick),
-    shoot: clampTouchPlacement(obj.shoot ?? {}, defaults.shoot),
-    dodge: clampTouchPlacement(obj.dodge ?? {}, defaults.dodge),
-    recall: clampTouchPlacement(obj.recall ?? {}, defaults.recall),
-    interact: clampTouchPlacement(obj.interact ?? {}, defaults.interact),
   };
 }
 
@@ -209,14 +127,6 @@ export function normalizeControlConfig(raw: unknown): ControlConfig {
   }
   if (typeof gp.isCustom === 'boolean') {
     def.gamepad.isCustom = gp.isCustom;
-  }
-
-  const touch: Partial<TouchLayoutConfig> =
-    data.touch && typeof data.touch === 'object' ? data.touch : {};
-  def.touch.landscape = sanitizeTouchOrientation(touch.landscape, DEFAULT_TOUCH_LANDSCAPE);
-  def.touch.portrait = sanitizeTouchOrientation(touch.portrait, DEFAULT_TOUCH_PORTRAIT);
-  if (typeof touch.opacity === 'number' && Number.isFinite(touch.opacity)) {
-    def.touch.opacity = Math.max(0.45, Math.min(1.0, Math.round(touch.opacity * 20) / 20));
   }
 
   return def;
@@ -294,27 +204,6 @@ export function rebindGamepadAction(
   };
 }
 
-export function updateTouchControlPlacement(
-  config: ControlConfig,
-  orientation: 'landscape' | 'portrait',
-  controlId: TouchControlId,
-  patch: Partial<TouchControlPlacement>
-): ControlConfig {
-  const defaults = orientation === 'portrait' ? DEFAULT_TOUCH_PORTRAIT : DEFAULT_TOUCH_LANDSCAPE;
-  const current = config.touch[orientation][controlId];
-  const merged = clampTouchPlacement({ ...current, ...patch }, defaults[controlId]);
-  return {
-    ...config,
-    touch: {
-      ...config.touch,
-      [orientation]: {
-        ...config.touch[orientation],
-        [controlId]: merged,
-      },
-    },
-  };
-}
-
 export function resetKeyboardBindings(config: ControlConfig): ControlConfig {
   return {
     ...config,
@@ -326,29 +215,6 @@ export function resetGamepadBindings(config: ControlConfig): ControlConfig {
   return {
     ...config,
     gamepad: { ...DEFAULT_GAMEPAD_BINDINGS },
-  };
-}
-
-export function resetTouchLayout(
-  config: ControlConfig,
-  orientation?: 'landscape' | 'portrait'
-): ControlConfig {
-  const def = createDefaultControlConfig().touch;
-  if (orientation === 'landscape') {
-    return {
-      ...config,
-      touch: { ...config.touch, landscape: def.landscape, opacity: def.opacity },
-    };
-  }
-  if (orientation === 'portrait') {
-    return {
-      ...config,
-      touch: { ...config.touch, portrait: def.portrait, opacity: def.opacity },
-    };
-  }
-  return {
-    ...config,
-    touch: def,
   };
 }
 

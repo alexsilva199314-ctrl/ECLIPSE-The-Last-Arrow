@@ -83,7 +83,7 @@ export function EncyclopediaModal({
             >
               {t.encyclopedia.title}
             </h2>
-            <p className="font-mono-hud text-[10px] sm:text-[11px] tracking-[0.12em] uppercase text-[#a89f8d]">
+            <p className="font-mono-hud text-[0.625rem] sm:text-[0.6875rem] tracking-[0.12em] uppercase text-[#a89f8d]">
               {t.encyclopedia.subtitle}
             </p>
           </div>
@@ -107,7 +107,7 @@ export function EncyclopediaModal({
             type="button"
             data-testid="encyclopedia-tab-memorials"
             onClick={() => setTab('memorials')}
-            className={`py-2.5 px-1.5 sm:px-3 font-display text-[10px] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
+            className={`py-2.5 px-1.5 sm:px-3 font-display text-[0.625rem] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
               tab === 'memorials'
                 ? 'border-[#e6c373] text-[#fff4d4] bg-[#e6c373]/10'
                 : 'border-transparent text-[#9c9484] hover:text-[#e5dcc9]'
@@ -119,7 +119,7 @@ export function EncyclopediaModal({
             type="button"
             data-testid="encyclopedia-tab-lore"
             onClick={() => setTab('lore')}
-            className={`py-2.5 px-1.5 sm:px-3 font-display text-[10px] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
+            className={`py-2.5 px-1.5 sm:px-3 font-display text-[0.625rem] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
               tab === 'lore'
                 ? 'border-[#e6c373] text-[#fff4d4] bg-[#e6c373]/10'
                 : 'border-transparent text-[#9c9484] hover:text-[#e5dcc9]'
@@ -131,7 +131,7 @@ export function EncyclopediaModal({
             type="button"
             data-testid="encyclopedia-tab-achievements"
             onClick={() => setTab('achievements')}
-            className={`py-2.5 px-1.5 sm:px-3 font-display text-[10px] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
+            className={`py-2.5 px-1.5 sm:px-3 font-display text-[0.625rem] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
               tab === 'achievements'
                 ? 'border-[#e6c373] text-[#fff4d4] bg-[#e6c373]/10'
                 : 'border-transparent text-[#9c9484] hover:text-[#e5dcc9]'
@@ -143,7 +143,7 @@ export function EncyclopediaModal({
             type="button"
             data-testid="encyclopedia-tab-cinematics"
             onClick={() => setTab('cinematics')}
-            className={`py-2.5 px-1.5 sm:px-3 font-display text-[10px] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
+            className={`py-2.5 px-1.5 sm:px-3 font-display text-[0.625rem] sm:text-xs tracking-[0.12em] sm:tracking-[0.16em] uppercase transition-colors cursor-pointer border-b-2 ${
               tab === 'cinematics'
                 ? 'border-[#e6c373] text-[#fff4d4] bg-[#e6c373]/10'
                 : 'border-transparent text-[#9c9484] hover:text-[#e5dcc9]'
@@ -167,7 +167,7 @@ export function EncyclopediaModal({
                       style={{ backgroundColor: accent }}
                       aria-hidden="true"
                     />
-                    <span className="font-mono-hud text-[10px] tracking-[0.22em] uppercase text-[#bfb5a2]">
+                    <span className="font-mono-hud text-[0.625rem] tracking-[0.22em] uppercase text-[#bfb5a2]">
                       {t.elements[el]}
                     </span>
                   </div>
@@ -186,13 +186,13 @@ export function EncyclopediaModal({
                               <p className="font-display text-xs sm:text-sm tracking-[0.12em] text-[#f3ecdc]">
                                 {bossText.name}
                               </p>
-                              <p className="text-[11px] italic text-[#9e9688]">{bossText.epithet}</p>
+                              <p className="text-[0.6875rem] italic text-[#9e9688]">{bossText.epithet}</p>
                             </div>
                             <button
                               type="button"
                               data-testid={`encyclopedia-read-${bossId}`}
                               onClick={() => setExpandedBossId(expanded ? null : bossId)}
-                              className="px-3 py-1.5 font-mono-hud text-[10px] tracking-[0.14em] uppercase border border-[#d6c39c]/36 text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer shrink-0"
+                              className="px-3 py-1.5 font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase border border-[#d6c39c]/36 text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer shrink-0"
                             >
                               {expanded ? t.journal.hideMemorial : t.journal.readMemorial}
                             </button>
@@ -357,7 +357,7 @@ export function EncyclopediaModal({
                             {copy.title}
                           </p>
                           {!unlocked && (
-                            <span className="font-mono-hud text-[9px] tracking-[0.14em] uppercase text-[#757a85]">
+                            <span className="font-mono-hud text-[0.5625rem] tracking-[0.14em] uppercase text-[#757a85]">
                               · {t.encyclopedia.achievementLocked}
                             </span>
                           )}

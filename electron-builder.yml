@@ -1,0 +1,32 @@
+appId: com.profalexsilvadm.eclipse
+productName: ECLIPSE - A Ultima Flecha
+copyright: Copyright © Prof. alexsilva.dm
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/main.cjs
+  - electron/preload.cjs
+  - electron/staticServer.cjs
+  - package.json
+asar: true
+asarUnpack:
+  - dist/**/*
+win:
+  icon: public/pwa-512x512.png
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+portable:
+  artifactName: ECLIPSE - A Ultima Flecha (Portable).exe
+nsis:
+  artifactName: ECLIPSE - A Ultima Flecha (Instalador).exe
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ECLIPSE - A Ultima Flecha

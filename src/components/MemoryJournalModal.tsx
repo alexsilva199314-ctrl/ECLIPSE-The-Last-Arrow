@@ -69,7 +69,7 @@ export function MemoryJournalModal({
             >
               {t.journal.title}
             </h2>
-            <p className="font-mono-hud text-[10px] sm:text-[11px] tracking-[0.12em] uppercase text-[#a89f8d]">
+            <p className="font-mono-hud text-[0.625rem] sm:text-[0.6875rem] tracking-[0.12em] uppercase text-[#a89f8d]">
               {t.journal.subtitle}
             </p>
           </div>
@@ -135,7 +135,7 @@ export function MemoryJournalModal({
                         style={{ backgroundColor: accent }}
                         aria-hidden="true"
                       />
-                      <span className="font-mono-hud text-[10px] tracking-[0.22em] uppercase text-[#bfb5a2]">
+                      <span className="font-mono-hud text-[0.625rem] tracking-[0.22em] uppercase text-[#bfb5a2]">
                         {t.elements[el]}
                       </span>
                     </div>
@@ -159,7 +159,7 @@ export function MemoryJournalModal({
                                 <p className="font-display text-xs sm:text-sm tracking-[0.12em] text-[#f3ecdc]">
                                   {defeated ? bossText.name : '???'}
                                 </p>
-                                <p className="text-[11px] italic text-[#9e9688]">
+                                <p className="text-[0.6875rem] italic text-[#9e9688]">
                                   {defeated ? bossText.epithet : t.journal.undefeated}
                                 </p>
                               </div>
@@ -171,7 +171,7 @@ export function MemoryJournalModal({
                                     onClick={() =>
                                       setExpandedBossId(expanded ? null : bossId)
                                     }
-                                    className="px-2.5 py-1.5 font-mono-hud text-[10px] tracking-[0.14em] uppercase border border-[#d6c39c]/36 text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer"
+                                    className="px-2.5 py-1.5 font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase border border-[#d6c39c]/36 text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer"
                                   >
                                     {expanded ? t.journal.hideMemorial : t.journal.readMemorial}
                                   </button>
@@ -179,7 +179,7 @@ export function MemoryJournalModal({
                                     type="button"
                                     data-testid={`journal-rematch-${bossId}`}
                                     onClick={() => onRematch(bossId)}
-                                    className="px-3 py-1.5 font-display text-[10px] tracking-[0.16em] uppercase border border-[#e6c373]/78 bg-[#e6c373]/14 text-[#fff3cf] hover:bg-[#e6c373]/26 transition-colors cursor-pointer"
+                                    className="px-3 py-1.5 font-display text-[0.625rem] tracking-[0.16em] uppercase border border-[#e6c373]/78 bg-[#e6c373]/14 text-[#fff3cf] hover:bg-[#e6c373]/26 transition-colors cursor-pointer"
                                   >
                                     {t.journal.quickRematch}
                                   </button>
@@ -221,10 +221,10 @@ export function MemoryJournalModal({
                       key={loreId}
                       className="border border-[#363b47]/35 bg-[#0a0d14]/55 px-3.5 py-2 flex items-center justify-between text-[#747067]"
                     >
-                      <span className="font-mono-hud text-[10px] tracking-[0.18em] uppercase">
+                      <span className="font-mono-hud text-[0.625rem] tracking-[0.18em] uppercase">
                         {t.journal.undiscovered}
                       </span>
-                      <span className="font-mono-hud text-[10px]">···</span>
+                      <span className="font-mono-hud text-[0.625rem]">···</span>
                     </div>
                   );
                 }

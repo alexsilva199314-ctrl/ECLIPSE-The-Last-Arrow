@@ -68,8 +68,8 @@ export function PWAInstallButton({
         onClick={handleClick}
         className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-display uppercase border border-[#d6c39c]/38 bg-[#0d1118]/78 text-[#cfc6b2] hover:text-[#ffe599] hover:border-[#e6c373]/78 transition-colors cursor-pointer ${
           compact
-            ? 'w-full px-3 py-1.5 min-h-[34px] text-[10px] tracking-[0.16em]'
-            : 'px-4 py-1.5 text-[11px] tracking-[0.2em]'
+            ? 'w-full px-3 py-1.5 min-h-[2.125rem] text-[0.625rem] tracking-[0.16em]'
+            : 'px-4 py-1.5 text-[0.6875rem] tracking-[0.2em]'
         }`}
       >
         {isMobile ? (
@@ -134,7 +134,7 @@ export function PWAInstallButton({
             <ol className="w-full space-y-2.5 text-left border-t border-b border-[#d6c39c]/22 py-4 text-xs sm:text-sm text-[#e0d8c6]">
               {guideSteps.map((step, idx) => (
                 <li key={idx} className="flex items-start gap-2.5 leading-relaxed">
-                  <span className="font-mono-hud text-[11px] text-[#e6c373] mt-0.5 shrink-0">
+                  <span className="font-mono-hud text-[0.6875rem] text-[#e6c373] mt-0.5 shrink-0">
                     {idx + 1}.
                   </span>
                   <span>{step}</span>
@@ -142,14 +142,14 @@ export function PWAInstallButton({
               ))}
             </ol>
 
-            <p className="text-[11px] italic text-[#9e9686]">{t.pwa.offlineReadyNote}</p>
+            <p className="text-[0.6875rem] italic text-[#9e9686]">{t.pwa.offlineReadyNote}</p>
 
             <button
               type="button"
               data-ui-interactive="true"
               data-testid="pwa-install-guide-close"
               onClick={() => setShowGuide(false)}
-              className="px-8 py-2.5 min-h-[42px] font-display text-xs tracking-[0.22em] uppercase border border-[#e6c373]/75 text-[#f5ecd9] hover:bg-[#e6c373]/18 transition-colors cursor-pointer"
+              className="px-8 py-2.5 min-h-[2.625rem] font-display text-xs tracking-[0.22em] uppercase border border-[#e6c373]/75 text-[#f5ecd9] hover:bg-[#e6c373]/18 transition-colors cursor-pointer"
             >
               {t.memorial.close}
             </button>

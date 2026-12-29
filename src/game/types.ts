@@ -1,3 +1,5 @@
+import type { TutorialHudSummary, TutorialState } from './tutorial/CombatTutorial';
+
 export type GameScreenState = 'title' | 'playing' | 'paused' | 'victory' | 'gameover' | 'ending';
 
 export type ElementId = 'earth' | 'nature' | 'water' | 'fire';
@@ -356,12 +358,12 @@ export interface InputState {
   down: boolean;
   left: boolean;
   right: boolean;
-  /** Optional analog movement vector (-1..1) from mobile virtual joystick */
+  /** Optional analog movement vector (-1..1) from PC gamepad left stick */
   moveX?: number;
   moveY?: number;
-  /** Optional manual 360-degree aim angle (radians) from mobile bow pad */
-  touchAimActive?: boolean;
-  touchAimAngle?: number;
+  /** Optional manual 360-degree aim angle (radians) from PC gamepad right stick */
+  stickAimActive?: boolean;
+  stickAimAngle?: number;
   rollHeld: boolean;
   rollJustPressed: boolean;
   shootHeld: boolean;
@@ -460,7 +462,7 @@ export interface HudSnapshot {
   passageBanner: { passageId: PassageId; element: ElementId | 'eclipse'; alpha: number } | null;
   sealedPassageHint: { passageId: PassageId; element: ElementId | 'eclipse'; alpha: number } | null;
   interactPrompt: string | null;
-  interactTargetKind: 'lore' | 'memorial' | 'throne' | 'journal' | 'boss_rush' | null;
+  interactTargetKind: 'lore' | 'memorial' | 'throne' | 'journal' | 'boss_rush' | 'bell' | null;
   loreOverlay: LoreOverlay | null;
   memorialOverlay: { bossId: BossId } | null;
   journalOverlayOpen: boolean;
@@ -510,6 +512,7 @@ export interface HudSnapshot {
   achievementToast: { id: string; alpha: number } | null;
   gamepadActive: boolean;
   isRematchActive: boolean;
+  tutorial: TutorialHudSummary;
 }
 
 export interface GuidingLightState {
@@ -561,6 +564,7 @@ export interface GameState {
   interactThrone: boolean;
   interactJournal: boolean;
   interactBossRush: boolean;
+  interactBell: boolean;
   memorials: Array<{
     bossId: BossId;
     x: number;
@@ -624,4 +628,5 @@ export interface GameState {
   bossFightShotsHit: number;
   unlockedAchievements: string[];
   achievementToast: { id: string; timer: number } | null;
+  tutorial: TutorialState;
 }

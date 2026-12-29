@@ -54,6 +54,22 @@ export const BOSS_RUSH_TEMPLE_ALTAR: Vec2 = {
   y: 162 * TILE_SIZE + 8,
 };
 
+// Dedicated enclosed Combat Tutorial Chamber (southeast sanctuary, isolated from campaign)
+export const TUTORIAL_ARENA_CENTER: Vec2 = {
+  x: 199 * TILE_SIZE,
+  y: 166 * TILE_SIZE,
+};
+
+export const TUTORIAL_PLAYER_SPAWN: Vec2 = {
+  x: 199 * TILE_SIZE,
+  y: 170.5 * TILE_SIZE,
+};
+
+export const TUTORIAL_SENTINEL_HOME: Vec2 = {
+  x: 199 * TILE_SIZE,
+  y: 164 * TILE_SIZE,
+};
+
 export const BIOME_LABELS: Record<BiomeId, { name: string; subtitle: string }> = {
   sanctuary: { name: 'Your Tomb', subtitle: 'Where You Slept Beneath the Eclipse' },
   temple: { name: 'Sunken Temple', subtitle: 'Path of Earth & Silent Stone' },
@@ -656,6 +672,14 @@ export function createWorld(): WorldData {
   // Rune circle framing the Awakening Altar at the north dais
   fillEllipseTiles(tiles, biomes, 37, 162.5, 3.4, 2.8, TILE_RUNE, 'sanctuary');
 
+  // =========================================================================
+  // 8. COMBAT TUTORIAL CHAMBER (AWAKENING TRIAL — ISOLATED SOUTHEAST CHAMBER)
+  // =========================================================================
+  fillRectTiles(tiles, biomes, 189, 158, 20, 16, TILE_FLOOR, 'sanctuary');
+  fillEllipseTiles(tiles, biomes, 199, 166, 9.6, 7.6, TILE_FLOOR, 'sanctuary');
+  fillRectTiles(tiles, biomes, 197, 160, 4, 13, TILE_PATH, 'sanctuary');
+  fillEllipseTiles(tiles, biomes, 199, 162.5, 3.6, 3.0, TILE_RUNE, 'sanctuary');
+
   // Border walls inheriting local biome
   addWallBorder(tiles, biomes);
 
@@ -1069,6 +1093,24 @@ export function createWorld(): WorldData {
     [43, 171],
   ]) {
     pushProp({ kind: 'brazier', x: tx * TILE_SIZE + 8, y: ty * TILE_SIZE + 8, radius: 6, height: 18, solid: true, blocksArrow: false, biome: 'sanctuary', variant: 0 });
+  }
+
+  // Combat Tutorial Chamber — framing pillars, banners, and lit amber braziers
+  for (const [tx, ty] of [
+    [192, 161],
+    [206, 161],
+    [192, 171],
+    [206, 171],
+  ]) {
+    pushProp({ kind: 'brazier', x: tx * TILE_SIZE + 8, y: ty * TILE_SIZE + 8, radius: 6, height: 18, solid: true, blocksArrow: false, biome: 'sanctuary', variant: 0 });
+  }
+  for (const [tx, ty] of [
+    [191, 160],
+    [207, 160],
+    [191, 172],
+    [207, 172],
+  ]) {
+    pushProp({ kind: 'pillar', x: tx * TILE_SIZE + 8, y: ty * TILE_SIZE + 8, radius: 7, height: 28, solid: true, blocksArrow: true, biome: 'sanctuary', variant: 0 });
   }
   for (const [tx, ty] of [
     [31, 161],

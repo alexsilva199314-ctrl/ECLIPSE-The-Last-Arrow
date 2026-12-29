@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { computeCanvasProjection } from '../renderer';
 import {
   createDefaultControlConfig,
   formatGamepadButtonLabel,
@@ -10,8 +11,6 @@ import {
   replaceBracketedKeyPrompt,
   resetGamepadBindings,
   resetKeyboardBindings,
-  resetTouchLayout,
-  updateTouchControlPlacement,
 } from './ControlConfig';
 
 test('Keyboard rebinding swaps conflicting keys cleanly and resets to defaults', () => {
@@ -47,10 +46,12 @@ test('Gamepad rebinding marks profile custom, swaps button conflicts, and clamps
 
   const normalized = normalizeControlConfig({
     gamepad: { deadzone: 0.99, swapSticks: true, interact: 5 },
+    touch: { legacy: true },
   });
   assert.equal(normalized.gamepad.deadzone, 0.4, 'Deadzone must clamp to <= 0.4');
   assert.equal(normalized.gamepad.swapSticks, true);
   assert.equal(normalized.gamepad.interact, 5);
+  assert.equal('touch' in normalized, false, 'Legacy touch config must not persist in PC edition');
 
   const reset = resetGamepadBindings(cfg);
   assert.equal(reset.gamepad.isCustom, false);
@@ -58,22 +59,13 @@ test('Gamepad rebinding marks profile custom, swaps button conflicts, and clamps
   assert.equal(reset.gamepad.roll, 1);
 });
 
-test('Touch layout clamps coordinates and scales independently per orientation', () => {
-  let cfg = createDefaultControlConfig();
-  cfg = updateTouchControlPlacement(cfg, 'landscape', 'shoot', {
-    xPct: 120,
-    yPct: -5,
-    scale: 2.5,
-  });
-  assert.equal(cfg.touch.landscape.shoot.xPct, 93);
-  assert.equal(cfg.touch.landscape.shoot.yPct, 12);
-  assert.equal(cfg.touch.landscape.shoot.scale, 1.5);
-  // Portrait must remain untouched
-  assert.equal(cfg.touch.portrait.shoot.xPct, 80);
+test('PC canvas projection scales edge-to-edge on standard desktop and ultrawide screens', () => {
+  const desktop = computeCanvasProjection(1440, 900);
+  assert.ok(desktop.dw >= 1440 && desktop.dh >= 900);
+  assert.ok(desktop.scale > 0);
 
-  cfg = resetTouchLayout(cfg, 'landscape');
-  assert.equal(cfg.touch.landscape.shoot.xPct, 89);
-  assert.equal(cfg.touch.landscape.shoot.scale, 1.0);
+  const ultrawide = computeCanvasProjection(2560, 1080);
+  assert.ok(ultrawide.dw >= 2560 && ultrawide.dh >= 1080);
 });
 
 test('Key and Gamepad label formatters and bracketed prompt replacement work cleanly', () => {

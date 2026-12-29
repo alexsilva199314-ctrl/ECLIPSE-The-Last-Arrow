@@ -29,7 +29,7 @@ export function FullscreenButton({
         onToggle();
       }}
       className={`${
-        compact ? 'w-8 h-8' : 'w-[34px] h-[34px]'
+        compact ? 'w-8 h-8' : 'w-[2.125rem] h-[2.125rem]'
       } pointer-events-auto flex items-center justify-center border border-[#d6c39c]/32 bg-[#0c1016]/82 text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cc] hover:shadow-[0_0_12px_rgba(230,195,115,0.28)] active:scale-90 transition-all duration-150 cursor-pointer`}
     >
       {isFullscreen ? (

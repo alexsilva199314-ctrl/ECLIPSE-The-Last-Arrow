@@ -21,17 +21,17 @@ export const ArrowCursor = forwardRef<HTMLDivElement>(function ArrowCursor(_prop
         willChange: 'transform, opacity',
       }}
     >
-      {/* Offset SVG box so logical tip pixel (0,0) aligns directly with pointer hotspot */}
+      {/* Offset SVG box so logical tip pixel (0,0) aligns directly with pointer hotspot at any screen scale */}
       <svg
-        width="26"
-        height="18"
         viewBox="-24 -9 26 18"
         shapeRendering="crispEdges"
         className="eclipse-cursor-svg block overflow-visible"
         style={{
           position: 'absolute',
-          left: '-24px',
-          top: '-9px',
+          width: '1.625rem',
+          height: '1.125rem',
+          left: '-1.5rem',
+          top: '-0.5625rem',
           imageRendering: 'pixelated',
         }}
       >

@@ -15,8 +15,6 @@ interface BugReportModalProps {
   t: Translations;
   locale: Locale;
   isCJK: boolean;
-  isMobile: boolean;
-  touchControlsEnabled: boolean;
   onClose: () => void;
 }
 
@@ -49,8 +47,6 @@ export function BugReportModal({
   t,
   locale,
   isCJK,
-  isMobile,
-  touchControlsEnabled,
   onClose,
 }: BugReportModalProps) {
   const [category, setCategory] = useState<BugReportCategory>('gameplay');
@@ -66,10 +62,8 @@ export function BugReportModal({
   const deviceInfo = useMemo(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 0;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 0;
-    const mode = isMobile ? 'Mobile' : 'Desktop';
-    const input = touchControlsEnabled ? 'Touch' : 'Keyboard/Mouse/Gamepad';
-    return `${mode} ${vw}x${vh} | ${input} | ${locale}`;
-  }, [isMobile, touchControlsEnabled, locale]);
+    return `PC ${vw}x${vh} | Keyboard/Mouse/Gamepad | ${locale}`;
+  }, [locale]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -225,7 +219,7 @@ export function BugReportModal({
                 <button
                   type="button"
                   onClick={handleResetForm}
-                  className="px-4 py-2 font-mono-hud text-[11px] tracking-[0.12em] uppercase border border-[#d6c39c]/36 bg-[#101520] text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cc] transition-colors cursor-pointer"
+                  className="px-4 py-2 font-mono-hud text-[0.6875rem] tracking-[0.12em] uppercase border border-[#d6c39c]/36 bg-[#101520] text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cc] transition-colors cursor-pointer"
                 >
                   {t.bugReport.sendAnother}
                 </button>
@@ -241,7 +235,7 @@ export function BugReportModal({
           ) : (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
               {/* Anonymous notice */}
-              <div className="border border-[#d6c39c]/20 bg-[#090d14] px-3 py-2 flex items-center gap-2 text-[11px] text-[#c8bfac]">
+              <div className="border border-[#d6c39c]/20 bg-[#090d14] px-3 py-2 flex items-center gap-2 text-[0.6875rem] text-[#c8bfac]">
                 <span className="w-1.5 h-1.5 rotate-45 bg-[#76e6c1] shrink-0" aria-hidden="true" />
                 <span>{t.bugReport.anonymousBadge}</span>
               </div>
@@ -260,7 +254,7 @@ export function BugReportModal({
 
               {/* Category selector */}
               <div className="flex flex-col gap-1.5">
-                <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a89f8d]">
+                <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#a89f8d]">
                   {t.bugReport.categoryLabel}
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -272,7 +266,7 @@ export function BugReportModal({
                         type="button"
                         data-testid={`bug-category-${cat}`}
                         onClick={() => setCategory(cat)}
-                        className={`px-2.5 py-2 text-[11px] border transition-colors cursor-pointer text-left truncate ${
+                        className={`px-2.5 py-2 text-[0.6875rem] border transition-colors cursor-pointer text-left truncate ${
                           active
                             ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#fff3cc]'
                             : 'border-[#4a4f5c]/50 bg-[#0f141f] text-[#b8b09f] hover:border-[#d6c39c]/60 hover:text-[#f2ead8]'
@@ -287,7 +281,7 @@ export function BugReportModal({
 
               {/* Optional location */}
               <label className="flex flex-col gap-1">
-                <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a89f8d]">
+                <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#a89f8d]">
                   {t.bugReport.locationLabel}
                 </span>
                 <input
@@ -304,10 +298,10 @@ export function BugReportModal({
               {/* Description */}
               <label className="flex flex-col gap-1">
                 <span className="flex items-center justify-between gap-2">
-                  <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a89f8d]">
+                  <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#a89f8d]">
                     {t.bugReport.descriptionLabel}
                   </span>
-                  <span className="font-mono-hud text-[10px] text-[#857e70] tabular-nums">
+                  <span className="font-mono-hud text-[0.625rem] text-[#857e70] tabular-nums">
                     {trimmedLen}/{BUG_REPORT_MAX_LENGTH}
                   </span>
                 </span>
@@ -321,16 +315,16 @@ export function BugReportModal({
                     setDescription(e.target.value);
                     if (errorMsg) setErrorMsg(null);
                   }}
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-[#080b12] border border-[#d6c39c]/32 text-[#f6efe0] placeholder:text-[#6f6b63] focus:outline-none focus:border-[#e6c373] resize-y min-h-[96px]"
+                  className="w-full px-3 py-2 text-xs sm:text-sm bg-[#080b12] border border-[#d6c39c]/32 text-[#f6efe0] placeholder:text-[#6f6b63] focus:outline-none focus:border-[#e6c373] resize-y min-h-[6rem]"
                 />
               </label>
 
               {/* Technical context preview */}
               <div className="border border-[#d6c39c]/16 bg-[#090c13] px-3 py-2">
-                <p className="font-mono-hud text-[9.5px] tracking-[0.12em] uppercase text-[#8f8778]">
+                <p className="font-mono-hud text-[0.5938rem] tracking-[0.12em] uppercase text-[#8f8778]">
                   {t.bugReport.contextLabel}
                 </p>
-                <p className="font-mono-hud text-[10.5px] text-[#b8b09e] mt-0.5 break-all">
+                <p className="font-mono-hud text-[0.6563rem] text-[#b8b09e] mt-0.5 break-all">
                   {deviceInfo}
                 </p>
               </div>
@@ -344,7 +338,7 @@ export function BugReportModal({
                       <a
                         href={buildBugReportMailto(fallbackReport)}
                         data-testid="bug-report-mailto-fallback"
-                        className="flex-1 min-w-[160px] py-2 px-3 text-center font-display text-[11px] tracking-[0.14em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/18 text-[#fff3cc] hover:bg-[#e6c373]/30 transition-colors"
+                        className="flex-1 min-w-[10rem] py-2 px-3 text-center font-display text-[0.6875rem] tracking-[0.14em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/18 text-[#fff3cc] hover:bg-[#e6c373]/30 transition-colors"
                       >
                         {t.bugReport.openEmailButton}
                       </a>
@@ -352,7 +346,7 @@ export function BugReportModal({
                         type="button"
                         data-testid="bug-report-copy-fallback"
                         onClick={() => void handleCopyFallback()}
-                        className="py-2 px-3 font-mono-hud text-[10.5px] tracking-[0.12em] uppercase border border-[#d6c39c]/40 bg-[#101520] text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cc] transition-colors cursor-pointer"
+                        className="py-2 px-3 font-mono-hud text-[0.6563rem] tracking-[0.12em] uppercase border border-[#d6c39c]/40 bg-[#101520] text-[#dfd6c3] hover:border-[#e6c373] hover:text-[#fff3cc] transition-colors cursor-pointer"
                       >
                         {copied ? t.bugReport.copied : t.bugReport.copyReportButton}
                       </button>

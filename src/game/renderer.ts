@@ -40,15 +40,10 @@ export interface CanvasProjection {
   dh: number;
   dx: number;
   dy: number;
-  isPortraitDeck: boolean;
 }
 
 /**
- * Pure canvas projection calculator:
- * - Landscape / Desktop (canvasW >= canvasH): preserves 100% identical edge-to-edge cover scaling.
- * - Portrait mobile (canvasW < canvasH): frames a wider horizontal arena window (~210-250 virtual px)
- *   in the upper-middle band so players clearly see bosses & weak points while keeping the lower thumb
- *   zone clear of the playfield.
+ * Pure PC canvas projection calculator: edge-to-edge crisp pixel cover scaling.
  */
 export function computeCanvasProjection(
   canvasW: number,
@@ -58,24 +53,12 @@ export function computeCanvasProjection(
 ): CanvasProjection {
   const safeW = Math.max(1, canvasW);
   const safeH = Math.max(1, canvasH);
-
-  if (safeW >= safeH) {
-    const scale = Math.max(safeW / virtualW, safeH / virtualH);
-    const dw = Math.ceil(virtualW * scale);
-    const dh = Math.ceil(virtualH * scale);
-    const dx = Math.floor((safeW - dw) / 2);
-    const dy = Math.floor((safeH - dh) / 2);
-    return { scale, dw, dh, dx, dy, isPortraitDeck: false };
-  }
-
-  // Portrait mobile framing: show wide arena horizontally while leaving ergonomic lower thumb deck
-  const scale = Math.max(safeW / (virtualW * 0.56), safeH / (virtualH * 1.68));
+  const scale = Math.max(safeW / virtualW, safeH / virtualH);
   const dw = Math.ceil(virtualW * scale);
   const dh = Math.ceil(virtualH * scale);
   const dx = Math.floor((safeW - dw) / 2);
-  const extraY = safeH - dh;
-  const dy = extraY > 0 ? Math.floor(extraY * 0.34) : Math.floor(extraY / 2);
-  return { scale, dw, dh, dx, dy, isPortraitDeck: extraY > 4 };
+  const dy = Math.floor((safeH - dh) / 2);
+  return { scale, dw, dh, dx, dy };
 }
 
 export class PixelRenderer {
@@ -443,6 +426,15 @@ export class PixelRenderer {
       });
     }
 
+    // Combat Tutorial Awakening Sentinel Construct
+    if (state.tutorial.active && state.tutorial.sentinel.alive) {
+      const s = state.tutorial.sentinel;
+      drawList.push({
+        y: s.y,
+        draw: () => this.drawTutorialSentinel(ctx, state, s.x - camX, s.y - camY),
+      });
+    }
+
     // Player roll afterimages
     for (let i = 0; i < state.player.trailGhosts.length; i++) {
       const g = state.player.trailGhosts[i];
@@ -663,23 +655,6 @@ export class PixelRenderer {
 
     const proj = computeCanvasProjection(displayCanvas.width, displayCanvas.height);
     dctx.drawImage(this.buffer, proj.dx, proj.dy, proj.dw, proj.dh);
-
-    // Subtle atmospheric obsidian feathering only on portrait mobile thumb deck
-    if (proj.isPortraitDeck) {
-      const feather = Math.max(16, Math.round(displayCanvas.height * 0.035));
-      const topGrad = dctx.createLinearGradient(0, proj.dy, 0, proj.dy + feather);
-      topGrad.addColorStop(0, pal.voidBg);
-      topGrad.addColorStop(1, 'rgba(6, 8, 14, 0)');
-      dctx.fillStyle = topGrad;
-      dctx.fillRect(0, proj.dy, displayCanvas.width, feather);
-
-      const botY = proj.dy + proj.dh;
-      const botGrad = dctx.createLinearGradient(0, botY - feather, 0, botY);
-      botGrad.addColorStop(0, 'rgba(6, 8, 14, 0)');
-      botGrad.addColorStop(1, pal.voidBg);
-      dctx.fillStyle = botGrad;
-      dctx.fillRect(0, botY - feather, displayCanvas.width, feather + 2);
-    }
   }
 
   private drawProp(
@@ -1991,7 +1966,76 @@ export class PixelRenderer {
           ctx.globalAlpha = 0.75;
           ctx.lineWidth = 1;
           ctx.stroke();
+          // Sweep direction cue for rotating heat beams so players immediately read sweep rotation
+          if (h.kind === 'heat_beam' && h.sweepRate) {
+            const dirSign = Math.sign(h.sweepRate);
+            const cueR = Math.min(h.radius * 0.58, 124);
+            const tipA = h.angle + dirSign * (h.arcSpread + 0.18 + progress * 0.14);
+            const startA = h.angle + dirSign * (h.arcSpread + 0.03);
+            ctx.strokeStyle = h.secondaryColor ?? '#fff2b3';
+            ctx.globalAlpha = 0.45 + progress * 0.45;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(hx, hy, cueR, Math.min(startA, tipA), Math.max(startA, tipA));
+            ctx.stroke();
+            const ax = hx + Math.cos(tipA) * cueR;
+            const ay = hy + Math.sin(tipA) * cueR;
+            const tang = tipA + (dirSign > 0 ? Math.PI / 2 : -Math.PI / 2);
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax - Math.cos(tang - 0.5) * 6, ay - Math.sin(tang - 0.5) * 6);
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax - Math.cos(tang + 0.5) * 6, ay - Math.sin(tang + 0.5) * 6);
+            ctx.stroke();
+          }
           ctx.globalAlpha = 1;
+        } else if (h.kind === 'tide_ring') {
+          // Expanding-origin shockwave warning ring so players see every ring before it bursts
+          const warnR = Math.max(10, h.radius) + progress * 24;
+          ctx.save();
+          ctx.strokeStyle = h.color;
+          ctx.globalAlpha = 0.35 + progress * 0.58;
+          ctx.lineWidth = 1.6 + progress * 1.4;
+          ctx.beginPath();
+          ctx.arc(hx, hy, warnR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = h.secondaryColor ?? '#ffffff';
+          ctx.globalAlpha = 0.28 + progress * 0.42;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(hx, hy, Math.max(8, h.radius), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (
+          h.kind === 'rock' ||
+          h.kind === 'spirit_orb' ||
+          h.kind === 'fire_wave' ||
+          h.kind === 'crystal_shard' ||
+          h.kind === 'tidal_wall'
+        ) {
+          // Glowing charge node + crisp launch aim tick so telegraphed volleys are always readable
+          const aimLen = (h.kind === 'tidal_wall' ? 38 : 26) * (0.45 + 0.55 * progress);
+          const nodeR = (h.kind === 'tidal_wall' ? 8 : 5) * (0.55 + 0.45 * progress);
+          ctx.save();
+          ctx.strokeStyle = h.secondaryColor ?? h.color;
+          ctx.globalAlpha = 0.3 + progress * 0.55;
+          ctx.lineWidth = h.kind === 'tidal_wall' ? 2.2 : 1.2;
+          ctx.beginPath();
+          ctx.moveTo(hx, hy);
+          ctx.lineTo(hx + Math.cos(h.angle) * aimLen, hy + Math.sin(h.angle) * aimLen);
+          ctx.stroke();
+          ctx.fillStyle = h.color;
+          ctx.globalAlpha = 0.38 + progress * 0.52;
+          ctx.beginPath();
+          ctx.arc(hx, hy, nodeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = h.secondaryColor ?? '#ffffff';
+          ctx.globalAlpha = 0.55 + progress * 0.4;
+          ctx.beginPath();
+          ctx.arc(hx, hy, Math.max(2, nodeR * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else if (h.kind === 'delayed_bomb') {
           // Pulsing volcanic bomb sitting on the floor with accelerating detonation telegraph
           const pulse = 0.5 + 0.5 * Math.sin(state.time * (8 + progress * 20));
@@ -2433,6 +2477,11 @@ export class PixelRenderer {
       }
     }
 
+    if (state.tutorial.active && state.tutorial.sentinel.alive) {
+      const s = state.tutorial.sentinel;
+      punchLight(s.x, s.y - 6, s.coreOpen ? 128 : 88);
+    }
+
     for (let i = 0; i < state.memorials.length; i++) {
       const m = state.memorials[i];
       if (m.emergeProgress > 0.1) {
@@ -2701,6 +2750,89 @@ export class PixelRenderer {
 
     ctx.fillStyle = '#c94b5a';
     ctx.fillRect(-4, -1, 2, 2);
+    ctx.restore();
+  }
+
+  private drawTutorialSentinel(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+    sx: number,
+    sy: number
+  ): void {
+    const s = state.tutorial.sentinel;
+    const t = state.time;
+    const hitAmt = Math.min(1, s.hitFlashTimer / 0.34);
+    const hover = Math.sin(t * 3.1) * 2.4;
+    const recoilX = hitAmt > 0 ? Math.sin(t * 52) * hitAmt * 2.5 : 0;
+    const cx = Math.round(sx + recoilX);
+    const cy = Math.round(sy + hover);
+
+    ctx.save();
+
+    // Subtle diegetic ground shadow
+    ctx.fillStyle = 'rgba(6, 9, 14, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(Math.round(sx), Math.round(sy + 4), 14, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Diegetic golden target ring when player is learning to shoot or fighting
+    if (s.coreOpen && (state.tutorial.step === 'shoot' || state.tutorial.step === 'combat')) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 5.2);
+      ctx.strokeStyle = state.tutorial.step === 'combat' ? '#f2a84b' : '#ffe599';
+      ctx.globalAlpha = 0.35 + pulse * 0.4;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(sx), Math.round(sy + 3), 18 + pulse * 3, 9 + pulse * 1.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Orbiting carved stone rune plates around the sentinel
+    for (let i = 0; i < 3; i++) {
+      const ang = t * 1.8 + (i * Math.PI * 2) / 3;
+      const ox = Math.round(cx + Math.cos(ang) * 17);
+      const oy = Math.round(cy - 10 + Math.sin(ang) * 6);
+      ctx.fillStyle = hitAmt > 0.2 ? '#fff4cc' : '#26303b';
+      ctx.fillRect(ox - 2, oy - 3, 4, 6);
+      ctx.fillStyle = s.coreOpen ? '#e6c373' : '#6c7c88';
+      ctx.fillRect(ox - 1, oy - 1, 2, 2);
+    }
+
+    // Obsidian & bronze armored torso
+    ctx.fillStyle = hitAmt > 0.25 ? '#ffffff' : '#182028';
+    ctx.fillRect(cx - 10, cy - 22, 20, 20);
+    ctx.fillStyle = hitAmt > 0.25 ? '#fff3cc' : '#2f3b47';
+    ctx.fillRect(cx - 9, cy - 21, 18, 17);
+    ctx.fillStyle = hitAmt > 0.25 ? '#ffe599' : '#4a5a68';
+    ctx.fillRect(cx - 8, cy - 21, 4, 15);
+
+    // Bronze eclipse pauldrons & horned crown
+    ctx.fillStyle = hitAmt > 0.2 ? '#fff4cc' : '#8a6d3b';
+    ctx.fillRect(cx - 13, cy - 20, 4, 9);
+    ctx.fillRect(cx + 9, cy - 20, 4, 9);
+    ctx.fillStyle = hitAmt > 0.2 ? '#ffffff' : '#c9a050';
+    ctx.fillRect(cx - 13, cy - 20, 4, 2);
+    ctx.fillRect(cx + 9, cy - 20, 4, 2);
+    // Crown crest
+    ctx.fillStyle = hitAmt > 0.2 ? '#ffffff' : '#3a4754';
+    ctx.fillRect(cx - 7, cy - 26, 14, 5);
+    ctx.fillRect(cx - 8, cy - 28, 3, 4);
+    ctx.fillRect(cx + 5, cy - 28, 3, 4);
+    ctx.fillStyle = '#e6c373';
+    ctx.fillRect(cx - 2, cy - 25, 4, 2);
+
+    // Central recessed core cavity + pulsing golden weak-point diamond
+    ctx.fillStyle = '#0d1118';
+    ctx.fillRect(cx - 5, cy - 16, 10, 9);
+    const coreGlow = 0.72 + Math.sin(t * 7.2) * 0.28;
+    ctx.fillStyle = hitAmt > 0.15 ? '#ffffff' : s.coreOpen ? '#ffe599' : '#9aa8b6';
+    ctx.globalAlpha = hitAmt > 0.15 ? 1 : coreGlow;
+    ctx.fillRect(cx - 2, cy - 15, 4, 7);
+    ctx.fillRect(cx - 3, cy - 13, 6, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(cx - 1, cy - 13, 2, 3);
+    ctx.globalAlpha = 1;
+
     ctx.restore();
   }
 }

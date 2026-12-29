@@ -169,7 +169,7 @@ export function RankingModal({
                 {t.ranking.title}
               </h2>
             </div>
-            <p className="font-mono-hud text-[10px] sm:text-[11px] tracking-[0.14em] uppercase text-[#a89f8d]">
+            <p className="font-mono-hud text-[0.625rem] sm:text-[0.6875rem] tracking-[0.14em] uppercase text-[#a89f8d]">
               {activeTab === 'boss-rush' ? t.ranking.bossRushSubtitle : t.ranking.subtitle}
             </p>
           </div>
@@ -194,7 +194,7 @@ export function RankingModal({
             type="button"
             data-testid="ranking-tab-all"
             onClick={() => setActiveTab('all')}
-            className={`py-2.5 px-2 sm:px-4 font-display text-[11px] sm:text-xs tracking-[0.15em] uppercase transition-colors cursor-pointer border-b-2 ${
+            className={`py-2.5 px-2 sm:px-4 font-display text-[0.6875rem] sm:text-xs tracking-[0.15em] uppercase transition-colors cursor-pointer border-b-2 ${
               activeTab === 'all'
                 ? 'border-[#e6c373] text-[#fff4d4] bg-[#e6c373]/10'
                 : 'border-transparent text-[#9c9484] hover:text-[#e5dcc9]'
@@ -206,7 +206,7 @@ export function RankingModal({
             type="button"
             data-testid="ranking-tab-deathless"
             onClick={() => setActiveTab('deathless')}
-            className={`py-2.5 px-2 sm:px-4 font-display text-[11px] sm:text-xs tracking-[0.15em] uppercase transition-colors cursor-pointer border-b-2 inline-flex items-center justify-center gap-1.5 ${
+            className={`py-2.5 px-2 sm:px-4 font-display text-[0.6875rem] sm:text-xs tracking-[0.15em] uppercase transition-colors cursor-pointer border-b-2 inline-flex items-center justify-center gap-1.5 ${
               activeTab === 'deathless'
                 ? 'border-[#ffe082] text-[#fff6d6] bg-[#ffe082]/10'
                 : 'border-transparent text-[#9c9484] hover:text-[#e5dcc9]'
@@ -222,7 +222,7 @@ export function RankingModal({
             type="button"
             data-testid="ranking-tab-boss-rush"
             onClick={() => setActiveTab('boss-rush')}
-            className={`py-2.5 px-2 sm:px-4 font-display text-[11px] sm:text-xs tracking-[0.15em] uppercase transition-colors cursor-pointer border-b-2 inline-flex items-center justify-center gap-1.5 ${
+            className={`py-2.5 px-2 sm:px-4 font-display text-[0.6875rem] sm:text-xs tracking-[0.15em] uppercase transition-colors cursor-pointer border-b-2 inline-flex items-center justify-center gap-1.5 ${
               activeTab === 'boss-rush'
                 ? 'border-[#ff8e59] text-[#ffebd8] bg-[#d94d38]/14'
                 : 'border-transparent text-[#9c9484] hover:text-[#e5dcc9]'
@@ -257,7 +257,7 @@ export function RankingModal({
               {/* Boss Rush Sort/Filter bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#d6c39c]/16">
                 <label className="flex items-center gap-2 text-xs text-[#b5ac9a]">
-                  <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase">
+                  <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase">
                     {t.ranking.bossFilterLabel}:
                   </span>
                   <select
@@ -339,7 +339,7 @@ export function RankingModal({
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[11px] text-[#afa696] whitespace-nowrap">
+                              <p className="text-[0.6875rem] text-[#afa696] whitespace-nowrap">
                                 <span className="mr-1" aria-hidden="true">{flag}</span>
                                 <span>{countryLabel}</span>
                                 <span className="mx-1.5 text-[#5a606c]">·</span>
@@ -353,7 +353,7 @@ export function RankingModal({
                           <div className="flex items-center gap-3 shrink-0">
                             {bossFilter !== 'total' && (
                               <div className="text-right">
-                                <p className="font-mono-hud text-[9px] uppercase tracking-[0.12em] text-[#ffad85]">
+                                <p className="font-mono-hud text-[0.5625rem] uppercase tracking-[0.12em] text-[#ffad85]">
                                   {t.bosses[bossFilter].shortName}
                                 </p>
                                 <p className="font-mono-hud text-xs sm:text-sm text-[#ffd29e]">
@@ -362,14 +362,14 @@ export function RankingModal({
                               </div>
                             )}
                             <div className="text-right">
-                              <p className="font-mono-hud text-[9px] uppercase tracking-[0.12em] text-[#9b9282]">
+                              <p className="font-mono-hud text-[0.5625rem] uppercase tracking-[0.12em] text-[#9b9282]">
                                 {t.ranking.totalTimeCol}
                               </p>
                               <p className="font-mono-hud text-xs sm:text-sm font-semibold text-[#ffe082]">
                                 {formatSplitTimeMs(entry.totalTimeMs)}
                               </p>
                             </div>
-                            <span className="font-mono-hud text-[10px] tracking-[0.1em] uppercase text-[#bfb6a4] border border-[#d6c39c]/28 px-2 py-1">
+                            <span className="font-mono-hud text-[0.625rem] tracking-[0.1em] uppercase text-[#bfb6a4] border border-[#d6c39c]/28 px-2 py-1">
                               {isExpanded ? t.ranking.hideSplits : t.ranking.showSplits}
                             </span>
                           </div>
@@ -377,7 +377,7 @@ export function RankingModal({
 
                         {isExpanded && (
                           <div className="border-t border-[#d6c39c]/16 px-3.5 py-3 bg-[#080c15]/80 space-y-2.5">
-                            <div className="flex items-center justify-between text-[10px] font-mono-hud uppercase tracking-[0.16em] text-[#a79e8d]">
+                            <div className="flex items-center justify-between text-[0.625rem] font-mono-hud uppercase tracking-[0.16em] text-[#a79e8d]">
                               <span>{t.ranking.bossSplitsLabel}</span>
                               <span className="text-[#ffe082]">
                                 {t.ranking.totalTimeCol}: {formatSplitTimeMs(entry.totalTimeMs)}
@@ -390,14 +390,14 @@ export function RankingModal({
                                 return (
                                   <div
                                     key={bossId}
-                                    className={`flex items-center justify-between gap-2 text-[11px] border px-2.5 py-1.5 ${
+                                    className={`flex items-center justify-between gap-2 text-[0.6875rem] border px-2.5 py-1.5 ${
                                       isFocused
                                         ? 'border-[#ff8e59]/60 bg-[#ff8e59]/18 text-[#fff3df]'
                                         : 'border-[#d6c39c]/16 bg-[#0d121d]/85 text-[#d8cfc0]'
                                     }`}
                                   >
                                     <div className="flex items-center gap-1.5 min-w-0">
-                                      <span className="font-mono-hud text-[9.5px] text-[#8f8778] w-4 shrink-0">
+                                      <span className="font-mono-hud text-[0.5938rem] text-[#8f8778] w-4 shrink-0">
                                         {String(bossIdx + 1).padStart(2, '0')}
                                       </span>
                                       <span
@@ -436,7 +436,7 @@ export function RankingModal({
             <div className="w-full overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[#d6c39c]/22 font-mono-hud text-[10px] tracking-[0.18em] uppercase text-[#988f7e]">
+                  <tr className="border-b border-[#d6c39c]/22 font-mono-hud text-[0.625rem] tracking-[0.18em] uppercase text-[#988f7e]">
                     <th className="py-2 pr-2 w-10 text-center">{t.ranking.rankCol}</th>
                     <th className="py-2 px-2">{t.ranking.playerCol}</th>
                     <th className="py-2 px-2">{t.ranking.countryCol}</th>
@@ -473,7 +473,7 @@ export function RankingModal({
                         <td className={`py-2.5 pr-2 text-center font-mono-hud text-xs font-semibold ${rankColor}`}>
                           {rank}
                         </td>
-                        <td className="py-2.5 px-2 font-display text-xs sm:text-sm tracking-[0.06em] max-w-[155px] sm:max-w-[230px]">
+                        <td className="py-2.5 px-2 font-display text-xs sm:text-sm tracking-[0.06em] max-w-[9.6875rem] sm:max-w-[14.375rem]">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="truncate">{entry.playerName}</span>
                             {entry.deaths === 0 && (

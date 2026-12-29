@@ -22,15 +22,17 @@ import {
   buildHudSnapshot,
   createInitialGameState,
   enterBossRushTemple,
+  enterCombatTutorial,
+  exitCombatTutorial,
   killPlayer,
   resetForRetry,
   resetFullRun,
-  resolveManualTouchDrawAngle,
   returnToTomb,
   startBossRematch,
   startBossRush,
   stepGameState,
 } from './simulation';
+import { hasCompletedTutorial } from './tutorial/CombatTutorial';
 import { createSpriteBank } from './sprites';
 import type { BossId, GameState, HudSnapshot, InputState, SoundEvent } from './types';
 import {
@@ -134,7 +136,6 @@ export class GameEngine {
   private introActive = false;
   private endingPreviewActive = false;
   private uiModalOpen = false;
-  private mobileMode = false;
   private gpMoveActive = false;
   private gpAimActive = false;
   private gpPrevShoot = false;
@@ -177,6 +178,7 @@ export class GameEngine {
     const demoJournal = urlParams?.get('demo_journal') === '1';
     const demoBossRush = urlParams?.get('demo_boss_rush') === '1';
     const demoBossRushVictory = urlParams?.get('demo_boss_rush_victory') === '1';
+    const demoTutorial = urlParams?.get('demo_tutorial') === '1';
     const demoDeathParam = urlParams?.get('demo_death');
     const validDemoDeath: BossId | null =
       demoDeathParam && ALL_BOSS_IDS.includes(demoDeathParam as BossId)
@@ -207,6 +209,7 @@ export class GameEngine {
       demoJournal ||
       demoBossRush ||
       demoBossRushVictory ||
+      demoTutorial ||
       validDemoDeath !== null ||
       validDemoBoss !== null ||
       validDemoMemorial !== null;
@@ -271,6 +274,8 @@ export class GameEngine {
       this.applyCompletedDemoState(
         demoThrone ? 'throne' : demoThroneEdge ? 'throne_edge' : demoDrain ? 'drain' : 'hub'
       );
+    } else if (demoTutorial) {
+      enterCombatTutorial(this.state, this.world, 'first-time');
     } else if (!demoTomb) {
       this.hydrateNarrativeIntoState();
     }
@@ -284,8 +289,8 @@ export class GameEngine {
       right: false,
       moveX: 0,
       moveY: 0,
-      touchAimActive: false,
-      touchAimAngle: undefined,
+      stickAimActive: false,
+      stickAimAngle: undefined,
       rollHeld: false,
       rollJustPressed: false,
       shootHeld: false,
@@ -617,7 +622,7 @@ export class GameEngine {
     if (!this.narrative.hasPostGameUnlocked() && !this.state.endingCompleted) return;
     this.audio.unlock();
     // Spawn into the enclosed, vibrant Boss Rush Preparation Temple (timer paused at 00:00.0)
-    // so players can freely configure touch/audio, test controls, and interact with the Altar to start.
+    // so players can freely configure controls/audio, test aim, and interact with the Altar to start.
     this.world = createWorld();
     const prevBest = this.state.bestTimeSeconds;
     const prevBrBest = this.state.bossRush.bestTimeSeconds;
@@ -693,109 +698,9 @@ export class GameEngine {
 
   private handleResize(): void {
     const rect = this.container.getBoundingClientRect();
-    const maxDpr = this.mobileMode ? 1.5 : 2;
-    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
     this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-  }
-
-  public setMobileMode(isMobile: boolean): void {
-    if (this.mobileMode === isMobile) return;
-    this.mobileMode = isMobile;
-    if (!isMobile) {
-      this.input.moveX = 0;
-      this.input.moveY = 0;
-      this.input.touchAimActive = false;
-      this.input.touchAimAngle = undefined;
-    } else {
-      this.input.hasMouseMoved = false;
-    }
-    this.handleResize();
-  }
-
-  public setTouchMove(x: number, y: number): void {
-    if (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') {
-      this.input.moveX = 0;
-      this.input.moveY = 0;
-      return;
-    }
-    if (Math.abs(x) > 0.05 || Math.abs(y) > 0.05) {
-      this.gamepadActive = false;
-    }
-    this.input.moveX = Math.max(-1, Math.min(1, x));
-    this.input.moveY = Math.max(-1, Math.min(1, y));
-  }
-
-  public touchStartDraw(angleRad?: number): void {
-    this.audio.unlock();
-    this.gamepadActive = false;
-    if (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') return;
-    this.input.touchAimActive = true;
-    this.input.touchAimAngle = resolveManualTouchDrawAngle(this.state.player.aimAngle, angleRad);
-    this.input.shootHeld = true;
-    this.input.shootJustPressed = true;
-  }
-
-  public touchUpdateAim(angleRad: number): void {
-    if (!Number.isFinite(angleRad)) return;
-    this.input.touchAimActive = true;
-    this.input.touchAimAngle = angleRad;
-  }
-
-  public touchReleaseDraw(cancel = false, releaseAngleRad?: number): void {
-    if (cancel) {
-      this.input.shootHeld = false;
-      this.input.touchAimActive = false;
-      this.input.touchAimAngle = undefined;
-      if (this.state.arrow.state === 'charging') {
-        this.state.arrow.state = 'held';
-        this.state.player.drawCharge = 0;
-      }
-      return;
-    }
-
-    if (typeof releaseAngleRad === 'number' && Number.isFinite(releaseAngleRad)) {
-      this.input.touchAimActive = true;
-      this.input.touchAimAngle = releaseAngleRad;
-    }
-    if (this.input.shootHeld) {
-      this.input.shootJustReleased = true;
-    }
-    this.input.shootHeld = false;
-    // IMPORTANT: Do NOT clear touchAimActive here! It must stay active through the next
-    // stepGameState tick so stepPlayer & stepArrow fire along touchAimAngle rather than
-    // falling back to the left-joystick walking direction on the release frame.
-  }
-
-  public setTouchRecall(held: boolean): void {
-    this.audio.unlock();
-    if (held && (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing')) {
-      return;
-    }
-    this.input.recallHeld = held;
-  }
-
-  public triggerTouchDodge(): void {
-    this.audio.unlock();
-    if (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') return;
-    this.input.rollJustPressed = true;
-  }
-
-  public triggerTouchInteract(): void {
-    this.audio.unlock();
-    if (this.introActive || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') return;
-    // Zero active walk/touch stick vectors immediately so interacting while moving never locks movement
-    this.input.moveX = 0;
-    this.input.moveY = 0;
-    this.input.up = false;
-    this.input.down = false;
-    this.input.left = false;
-    this.input.right = false;
-    this.input.interactJustPressed = true;
-  }
-
-  public getDrawCharge(): number {
-    return this.state.player.drawCharge;
   }
 
   private screenToWorld(clientX: number, clientY: number): { x: number; y: number } {
@@ -825,8 +730,8 @@ export class GameEngine {
     this.input.right = false;
     this.input.moveX = 0;
     this.input.moveY = 0;
-    this.input.touchAimActive = false;
-    this.input.touchAimAngle = undefined;
+    this.input.stickAimActive = false;
+    this.input.stickAimAngle = undefined;
     this.input.rollHeld = false;
     this.input.rollJustPressed = false;
     this.input.shootHeld = false;
@@ -845,6 +750,7 @@ export class GameEngine {
     document.body.dataset.state = s === 'victory' ? 'gameover' : s;
     document.body.dataset.screen = s;
     document.body.dataset.bossesDefeated = String(this.state.defeatedBosses.length);
+    document.body.dataset.tutorial = this.state.tutorial.active ? this.state.tutorial.step : 'off';
   }
 
   public hasSaveData(): boolean {
@@ -878,6 +784,20 @@ export class GameEngine {
     this.state = resetFullRun(this.state, this.world);
     this.state.postGameUnlocked = this.narrative.hasPostGameUnlocked();
     this.state.discoveredLoreIds = this.narrative.getDiscoveredLore();
+    // On a player's very first run, launch the interactive Combat Tutorial before entering Your Tomb
+    if (!hasCompletedTutorial()) {
+      enterCombatTutorial(this.state, this.world, 'first-time');
+    }
+    this.clearHeldInputs();
+    this.syncBodyDataset();
+    this.emitHud(true);
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  public skipOrExitTutorial(): void {
+    if (!this.state.tutorial.active) return;
+    this.audio.unlock();
+    exitCombatTutorial(this.state, this.world, true);
     this.clearHeldInputs();
     this.syncBodyDataset();
     this.emitHud(true);
@@ -943,6 +863,19 @@ export class GameEngine {
 
   public restartRun(): void {
     this.audio.unlock();
+    if (this.state.tutorial.active) {
+      const mode = this.state.tutorial.mode;
+      const saved = this.state.tutorial.savedSnapshot;
+      enterCombatTutorial(this.state, this.world, mode);
+      if (mode === 'bell-replay' && saved) {
+        this.state.tutorial.savedSnapshot = saved;
+      }
+      this.clearHeldInputs();
+      this.syncBodyDataset();
+      this.emitHud(true);
+      this.canvas.focus({ preventScroll: true });
+      return;
+    }
     if (this.state.bossRush.inTemple) {
       enterBossRushTemple(this.state, this.world, this.state.bossRush.launchedFromMenu);
       this.clearHeldInputs();
@@ -1221,8 +1154,8 @@ export class GameEngine {
     const ry = pad.axes[aimAxisY] ?? 0;
     const aimDz = Math.max(dz, 0.22);
     if (Math.hypot(rx, ry) > aimDz) {
-      this.input.touchAimActive = true;
-      this.input.touchAimAngle = Math.atan2(ry, rx);
+      this.input.stickAimActive = true;
+      this.input.stickAimAngle = Math.atan2(ry, rx);
       this.input.hasMouseMoved = false;
       this.gpAimActive = true;
       this.gamepadActive = true;
@@ -1407,7 +1340,6 @@ export class GameEngine {
   };
 
   private onMouseMove = (e: MouseEvent): void => {
-    if (this.mobileMode) return;
     this.input.mouseScreenX = e.clientX;
     this.input.mouseScreenY = e.clientY;
     this.input.hasMouseMoved = true;
@@ -1417,7 +1349,6 @@ export class GameEngine {
   };
 
   private onMouseDown = (e: MouseEvent): void => {
-    if (this.mobileMode) return;
     this.gamepadActive = false;
     this.audio.unlock();
     if (this.introActive || this.uiModalOpen || this.hasBlockingInGameOverlay() || this.state.screenState !== 'playing') {
@@ -1432,7 +1363,6 @@ export class GameEngine {
   };
 
   private onMouseUp = (e: MouseEvent): void => {
-    if (this.mobileMode) return;
     const mCode = mouseButtonToCode(e.button);
     if (!mCode) return;
     this.handleBoundCodeUp(mCode);
@@ -1507,8 +1437,8 @@ export class GameEngine {
     this.input.shootJustPressed = false;
     this.input.shootJustReleased = false;
     this.input.interactJustPressed = false;
-    if (!this.input.shootHeld && this.input.touchAimActive) {
-      this.input.touchAimActive = false;
+    if (!this.input.shootHeld && this.input.stickAimActive) {
+      this.input.stickAimActive = false;
     }
 
     const nowOverlayOpen = this.hasBlockingInGameOverlay() || Boolean(this.state.loreOverlay);
@@ -1643,9 +1573,13 @@ export class GameEngine {
         : null,
       brt: Math.floor(snap.bossRush.elapsedSeconds * 10),
       brd: snap.bossRush.deaths,
+      tut: snap.tutorial.active
+        ? `${snap.tutorial.mode}_${snap.tutorial.step}_${snap.tutorial.sentinelHp}_${snap.tutorial.hitFeedbackActive ? 1 : 0}`
+        : 'off',
     });
     if (force || key !== this.lastHudKey) {
       this.lastHudKey = key;
+      this.syncBodyDataset();
       this.onHudUpdate(snap);
     }
   }

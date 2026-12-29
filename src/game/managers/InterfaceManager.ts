@@ -77,10 +77,6 @@ export class InterfaceManager {
     this.cursorManager.bindElement(el);
   }
 
-  public setMobileMode(isMobile: boolean): void {
-    this.cursorManager.setMobileMode(isMobile);
-  }
-
   public toggleFullscreen(): Promise<boolean> {
     return this.fullscreenManager.toggle();
   }

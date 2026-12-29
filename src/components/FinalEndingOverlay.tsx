@@ -460,7 +460,7 @@ export function FinalEndingOverlay({
           <div className="flex flex-col items-center shrink-0" style={{ opacity: snapshot.titleAlpha }}>
             <svg
               viewBox="0 0 360 128"
-              className="w-[210px] sm:w-[310px] h-auto drop-shadow-[0_6px_26px_rgba(0,0,0,0.95)]"
+              className="w-[13.125rem] sm:w-[19.375rem] h-auto drop-shadow-[0_6px_26px_rgba(0,0,0,0.95)]"
               role="img"
               aria-label={t.metaTitle}
             >
@@ -532,7 +532,7 @@ export function FinalEndingOverlay({
                       className="px-4 py-2 font-display text-xs tracking-[0.18em] uppercase border border-[#e6c373]/85 bg-gradient-to-r from-[#e6c373]/22 to-[#161c2a] text-[#fff4d6] hover:border-[#fff0c2] hover:bg-[#e6c373]/30 transition-colors cursor-pointer flex items-center gap-2.5"
                     >
                       <span>{t.ranking.openRegisterButton}</span>
-                      <span className="font-mono-hud text-[11px] text-[#ffe396]">
+                      <span className="font-mono-hud text-[0.6875rem] text-[#ffe396]">
                         {formatRankingTime(recordedSeconds)}
                       </span>
                     </button>
@@ -582,12 +582,12 @@ export function FinalEndingOverlay({
                     </div>
                   ) : (
                     <form onSubmit={handleRankingSubmit} className="flex flex-col gap-3">
-                      <p className="text-[11px] text-[#a89f8d] leading-snug">
+                      <p className="text-[0.6875rem] text-[#a89f8d] leading-snug">
                         {t.ranking.anonymousNote}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <label className="flex flex-col gap-1">
-                          <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a89f8d]">
+                          <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#a89f8d]">
                             {t.ranking.nameLabel}
                           </span>
                           <input
@@ -605,7 +605,7 @@ export function FinalEndingOverlay({
                         </label>
 
                         <label className="flex flex-col gap-1">
-                          <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a89f8d]">
+                          <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#a89f8d]">
                             {t.ranking.countryLabel}
                           </span>
                           <select
@@ -624,7 +624,7 @@ export function FinalEndingOverlay({
                       </div>
 
                       {submitError && (
-                        <p className="text-[11px] text-[#f08b8b]">{submitError}</p>
+                        <p className="text-[0.6875rem] text-[#f08b8b]">{submitError}</p>
                       )}
 
                       <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -639,7 +639,7 @@ export function FinalEndingOverlay({
                         <button
                           type="button"
                           onClick={() => onOpenRanking()}
-                          className="py-2.5 px-3.5 font-display text-[11px] tracking-[0.16em] uppercase border border-[#d6c39c]/35 bg-[#101521] text-[#d6cdb9] hover:border-[#e6c373]/75 hover:text-[#fff2cc] transition-colors cursor-pointer whitespace-nowrap"
+                          className="py-2.5 px-3.5 font-display text-[0.6875rem] tracking-[0.16em] uppercase border border-[#d6c39c]/35 bg-[#101521] text-[#d6cdb9] hover:border-[#e6c373]/75 hover:text-[#fff2cc] transition-colors cursor-pointer whitespace-nowrap"
                         >
                           {t.ranking.viewRanking}
                         </button>
@@ -684,7 +684,7 @@ export function FinalEndingOverlay({
               const next = seqRef.current.skipToFinale(() => completeCbRef.current());
               setSnapshot(next);
             }}
-            className="px-3.5 py-1.5 font-mono-hud text-[11px] tracking-[0.18em] uppercase border border-[#d6c39c]/28 bg-[#090b11]/72 text-[#c4bca8] hover:border-[#e6c373]/75 hover:text-[#fff2cc] transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 font-mono-hud text-[0.6875rem] tracking-[0.18em] uppercase border border-[#d6c39c]/28 bg-[#090b11]/72 text-[#c4bca8] hover:border-[#e6c373]/75 hover:text-[#fff2cc] transition-colors cursor-pointer"
           >
             {t.intro.skip}
           </button>

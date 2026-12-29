@@ -392,7 +392,7 @@ export function IntroSequence({ t, isCJK, onComplete, initialTime = 0 }: IntroSe
         >
           <svg
             viewBox="0 0 360 144"
-            className="w-[270px] sm:w-[420px] h-auto drop-shadow-[0_8px_28px_rgba(0,0,0,0.95)]"
+            className="w-[16.875rem] sm:w-[26.25rem] h-auto drop-shadow-[0_8px_28px_rgba(0,0,0,0.95)]"
             role="img"
             aria-label={t.metaTitle}
           >
@@ -439,7 +439,7 @@ export function IntroSequence({ t, isCJK, onComplete, initialTime = 0 }: IntroSe
           type="button"
           data-testid="skip-intro-button"
           onClick={finish}
-          className="px-3.5 py-1.5 font-mono-hud text-[11px] tracking-[0.18em] uppercase border border-[#d6c39c]/32 bg-[#0a0d14]/76 text-[#cfc7b4] hover:border-[#e6c373]/80 hover:text-[#fff2cc] transition-colors cursor-pointer"
+          className="px-3.5 py-1.5 font-mono-hud text-[0.6875rem] tracking-[0.18em] uppercase border border-[#d6c39c]/32 bg-[#0a0d14]/76 text-[#cfc7b4] hover:border-[#e6c373]/80 hover:text-[#fff2cc] transition-colors cursor-pointer"
         >
           {t.intro.skip}
         </button>

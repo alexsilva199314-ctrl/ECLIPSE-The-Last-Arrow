@@ -16,11 +16,10 @@ import { IntroSequence } from './components/IntroSequence';
 import { MainMenu } from './components/MainMenu';
 import { MemorialModal } from './components/MemorialModal';
 import { MemoryJournalModal } from './components/MemoryJournalModal';
-import { MobileTouchControls } from './components/MobileTouchControls';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { RankingModal, type RankingTab } from './components/RankingModal';
 import { SupportModal } from './components/SupportModal';
-import { TouchLayoutEditor } from './components/TouchLayoutEditor';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import {
   formatGamepadButtonLabel,
   formatKeyCodeLabel,
@@ -30,7 +29,6 @@ import {
   type ControlConfig,
 } from './game/controls/ControlConfig';
 import { GameEngine } from './game/engine';
-import { useDeviceMode } from './game/managers/DeviceModeManager';
 import { InterfaceManager, type InterfaceSnapshot } from './game/managers/InterfaceManager';
 import { NarrativeManager } from './game/narrative/NarrativeManager';
 import {
@@ -67,27 +65,7 @@ function formatTime(totalSec: number): string {
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-const TOUCH_CONTROLS_STORAGE_KEY = 'eclipse_touch_controls_enabled';
 const TIMER_HUD_STORAGE_KEY = 'eclipse_show_timer_hud';
-
-function readInitialTouchControlsEnabled(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const touchParam = params.get('touch');
-    if (touchParam === '1' || touchParam === 'true') return true;
-    if (touchParam === '0' || touchParam === 'false') return false;
-    const stored = window.localStorage.getItem(TOUCH_CONTROLS_STORAGE_KEY);
-    if (stored !== null) return stored === 'true';
-    const hasTouch =
-      navigator.maxTouchPoints > 0 ||
-      window.matchMedia?.('(pointer: coarse)').matches === true;
-    const isMobileViewport = Math.min(window.innerWidth, window.innerHeight) <= 760;
-    return hasTouch && isMobileViewport;
-  } catch {
-    return false;
-  }
-}
 
 function readInitialShowTimerHud(): boolean {
   if (typeof window === 'undefined') return false;
@@ -98,6 +76,15 @@ function readInitialShowTimerHud(): boolean {
   }
 }
 
+declare global {
+  interface Window {
+    eclipseDesktop?: {
+      isDesktop: boolean;
+      quitGame: () => void;
+    };
+  }
+}
+
 function AppContent() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
@@ -105,15 +92,14 @@ function AppContent() {
   const interfaceRef = useRef<InterfaceManager | null>(null);
 
   const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
-  const device = useDeviceMode();
-  const [touchControlsEnabled, setTouchControlsEnabled] = useState<boolean>(() =>
-    readInitialTouchControlsEnabled()
+  const [viewportHeight, setViewportHeight] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 900
   );
   const [showTimerHud, setShowTimerHud] = useState<boolean>(() => readInitialShowTimerHud());
-  const [mobileTouchHintDismissed, setMobileTouchHintDismissed] = useState(false);
   const [confirmModal, setConfirmModal] = useState<
-    null | { kind: 'new-game' } | { kind: 'restart'; resumeOnCancel: boolean }
+    null | { kind: 'new-game' } | { kind: 'restart'; resumeOnCancel: boolean } | { kind: 'quit' }
   >(null);
+  const [exitedGame, setExitedGame] = useState(false);
   const [rankingOpen, setRankingOpen] = useState(false);
   const [rankingInitialTab, setRankingInitialTab] = useState<RankingTab>('all');
   const [rankingHighlightId, setRankingHighlightId] = useState<string | null>(null);
@@ -122,7 +108,6 @@ function AppContent() {
   const [endingPreviewOpen, setEndingPreviewOpen] = useState(false);
   const [controlConfig, setControlConfig] = useState<ControlConfig>(() => loadControlConfig());
   const [controlsOpen, setControlsOpen] = useState(false);
-  const [touchEditorOpen, setTouchEditorOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [bugReportOpen, setBugReportOpen] = useState(false);
 
@@ -139,6 +124,7 @@ function AppContent() {
       params?.get('demo_journal') === '1' ||
       params?.get('demo_boss_rush') === '1' ||
       params?.get('demo_boss_rush_victory') === '1' ||
+      params?.get('demo_tutorial') === '1' ||
       Boolean(params?.get('demo_boss')) ||
       Boolean(params?.get('demo_death')) ||
       Boolean(params?.get('demo_memorial'));
@@ -185,6 +171,7 @@ function AppContent() {
       params?.get('demo_journal') === '1' ||
       params?.get('demo_boss_rush') === '1' ||
       params?.get('demo_boss_rush_victory') === '1' ||
+      params?.get('demo_tutorial') === '1' ||
       Boolean(params?.get('demo_boss')) ||
       Boolean(params?.get('demo_memorial'));
     const initialNarrative = new NarrativeManager();
@@ -258,6 +245,17 @@ function AppContent() {
       achievementToast: null,
       gamepadActive: false,
       isRematchActive: false,
+      tutorial: {
+        active: params?.get('demo_tutorial') === '1',
+        mode: 'first-time',
+        step: 'move',
+        stepIndex: 1,
+        totalSteps: 5,
+        sentinelHp: 2,
+        sentinelMaxHp: 2,
+        hitFeedbackActive: false,
+        completeTimer: 0,
+      },
     };
   });
 
@@ -319,22 +317,16 @@ function AppContent() {
     };
   }, []);
 
-  // Rebind cursor DOM element & touch input mode safely whenever touchControlsEnabled changes
+  // Track PC window height so the Main Menu compacts gracefully on short desktop windows
   useEffect(() => {
-    const useTouch = touchControlsEnabled;
-    interfaceRef.current?.bindCursorElement(useTouch || device.isMobile ? null : cursorRef.current);
-    interfaceRef.current?.setMobileMode(useTouch);
-    engineRef.current?.setMobileMode(useTouch);
+    if (typeof window === 'undefined') return;
     if (typeof document !== 'undefined') {
-      document.body.dataset.deviceMode = device.isMobile ? 'mobile' : 'desktop';
-      document.body.dataset.touchControls = useTouch ? 'on' : 'off';
+      document.body.dataset.deviceMode = 'desktop';
     }
-    try {
-      window.localStorage.setItem(TOUCH_CONTROLS_STORAGE_KEY, useTouch ? 'true' : 'false');
-    } catch {
-      // Ignore storage errors in private browsing
-    }
-  }, [touchControlsEnabled, device.isMobile]);
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     try {
@@ -366,11 +358,11 @@ function AppContent() {
     const active = introMode !== null;
     const modalOpen =
       confirmModal !== null ||
+      exitedGame ||
       rankingOpen ||
       encyclopediaOpen ||
       endingPreviewOpen ||
       controlsOpen ||
-      touchEditorOpen ||
       supportOpen ||
       bugReportOpen;
     const inGameOverlayOpen =
@@ -392,11 +384,11 @@ function AppContent() {
   }, [
     introMode,
     confirmModal,
+    exitedGame,
     rankingOpen,
     encyclopediaOpen,
     endingPreviewOpen,
     controlsOpen,
-    touchEditorOpen,
     supportOpen,
     bugReportOpen,
     hud.screenState,
@@ -407,34 +399,6 @@ function AppContent() {
     hud.defeatedBosses.length,
     hud.worldDrainProgress,
   ]);
-
-  // Reset mobile touch discovery hint whenever returning to title so each session gets a fresh 4s hint
-  useEffect(() => {
-    if (hud.screenState === 'title') {
-      setMobileTouchHintDismissed(false);
-    }
-  }, [hud.screenState]);
-
-  // Auto-hide the mobile touch controls hint 4 seconds after gameplay begins
-  const showMobileTouchHint =
-    device.isMobile &&
-    !touchControlsEnabled &&
-    !mobileTouchHintDismissed &&
-    hud.screenState === 'playing' &&
-    !hud.activeBoss &&
-    !hud.memorialOverlay &&
-    !hud.journalOverlayOpen &&
-    !hud.bossRushModalOpen &&
-    !hud.loreOverlay &&
-    introMode === null;
-
-  useEffect(() => {
-    if (!showMobileTouchHint) return;
-    const timeoutId = window.setTimeout(() => {
-      setMobileTouchHintDismissed(true);
-    }, 4000);
-    return () => window.clearTimeout(timeoutId);
-  }, [showMobileTouchHint]);
 
   const handleConfirmModalCancel = () => {
     const prev = confirmModal;
@@ -487,6 +451,31 @@ function AppContent() {
     engineRef.current?.restartRun();
   };
 
+  const performQuitGame = () => {
+    setConfirmModal(null);
+    setRankingOpen(false);
+    setEncyclopediaOpen(false);
+    setControlsOpen(false);
+    setSupportOpen(false);
+    setBugReportOpen(false);
+    if (typeof window !== 'undefined' && window.eclipseDesktop?.quitGame) {
+      window.eclipseDesktop.quitGame();
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.close();
+      } catch {
+        // Browsers ignore window.close() on non-script-opened tabs; fallback overlay handles it cleanly
+      }
+    }
+    setExitedGame(true);
+  };
+
+  const handleQuitGameRequest = () => {
+    setConfirmModal({ kind: 'quit' });
+  };
+
   const handleConfirmModalAccept = () => {
     const action = confirmModal;
     setConfirmModal(null);
@@ -494,6 +483,8 @@ function AppContent() {
       setIntroMode('new-game');
     } else if (action?.kind === 'restart') {
       engineRef.current?.restartRun();
+    } else if (action?.kind === 'quit') {
+      performQuitGame();
     }
   };
 
@@ -531,10 +522,15 @@ function AppContent() {
           name: t.bossRush.templeTitle,
           subtitle: t.bossRush.templeSubtitle,
         }
-      : t.biomes[hud.zoneBanner.biomeId] ?? {
-          name: hud.zoneBanner.name,
-          subtitle: hud.zoneBanner.subtitle,
-        }
+      : hud.zoneBanner.name === '__combat_tutorial__'
+        ? {
+            name: t.tutorial.chamberTitle,
+            subtitle: t.tutorial.chamberSubtitle,
+          }
+        : t.biomes[hud.zoneBanner.biomeId] ?? {
+            name: hud.zoneBanner.name,
+            subtitle: hud.zoneBanner.subtitle,
+          }
     : null;
 
   const victoryBannerBossName = hud.bossBannerVictory
@@ -568,8 +564,8 @@ function AppContent() {
       {/* Isolated full-bleed pixel art canvas mount */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Bespoke dark-fantasy pixel-art arrowhead cursor (Desktop PC active gameplay without touch controls) */}
-      {!device.isMobile && !touchControlsEnabled && <ArrowCursor ref={cursorRef} />}
+      {/* Bespoke dark-fantasy pixel-art arrowhead cursor (PC active gameplay) */}
+      <ArrowCursor ref={cursorRef} />
 
       {/* Cinematic pixel-art intro sequence (plays ONLY when starting a New Game) */}
       {introMode !== null && (
@@ -652,9 +648,7 @@ function AppContent() {
                   e.currentTarget.blur();
                   engineRef.current?.toggleMute();
                 }}
-                className={`${
-                  device.isMobile ? 'w-10 h-10' : 'w-8 h-8'
-                } flex items-center justify-center border border-[#d6c39c]/32 bg-[#0c1016]/82 text-[#dfd6c3] hover:border-[#e6c373] hover:shadow-[0_0_10px_rgba(230,195,115,0.22)] active:scale-90 transition-all duration-150 cursor-pointer`}
+                className="w-8 h-8 flex items-center justify-center border border-[#d6c39c]/32 bg-[#0c1016]/82 text-[#dfd6c3] hover:border-[#e6c373] hover:shadow-[0_0_10px_rgba(230,195,115,0.22)] active:scale-90 transition-all duration-150 cursor-pointer"
               >
                 {hud.muted ? (
                   <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -671,25 +665,23 @@ function AppContent() {
                 )}
               </button>
 
-              {!device.isMobile && (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  data-ui-interactive="true"
-                  aria-label={t.menu.restartRun}
-                  title={t.menu.restartRun}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    handleRestartRequest();
-                  }}
-                  className="w-8 h-8 flex items-center justify-center border border-[#d6c39c]/32 bg-[#0c1016]/82 text-[#dfd6c3] hover:border-[#e6c373] hover:shadow-[0_0_10px_rgba(230,195,115,0.22)] active:scale-90 transition-all duration-150 cursor-pointer"
-                >
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                    <path d="M3 3v5h5" />
-                  </svg>
-                </button>
-              )}
+              <button
+                type="button"
+                tabIndex={-1}
+                data-ui-interactive="true"
+                aria-label={t.menu.restartRun}
+                title={t.menu.restartRun}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  handleRestartRequest();
+                }}
+                className="w-8 h-8 flex items-center justify-center border border-[#d6c39c]/32 bg-[#0c1016]/82 text-[#dfd6c3] hover:border-[#e6c373] hover:shadow-[0_0_10px_rgba(230,195,115,0.22)] active:scale-90 transition-all duration-150 cursor-pointer"
+              >
+                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+              </button>
 
               <button
                 type="button"
@@ -701,9 +693,7 @@ function AppContent() {
                   e.currentTarget.blur();
                   engineRef.current?.togglePause();
                 }}
-                className={`${
-                  device.isMobile ? 'w-10 h-10' : 'w-8 h-8'
-                } flex items-center justify-center border border-[#d6c39c]/32 bg-[#0c1016]/82 text-[#dfd6c3] hover:border-[#e6c373] hover:shadow-[0_0_10px_rgba(230,195,115,0.22)] active:scale-90 transition-all duration-150 cursor-pointer`}
+                className="w-8 h-8 flex items-center justify-center border border-[#d6c39c]/32 bg-[#0c1016]/82 text-[#dfd6c3] hover:border-[#e6c373] hover:shadow-[0_0_10px_rgba(230,195,115,0.22)] active:scale-90 transition-all duration-150 cursor-pointer"
               >
                 <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="currentColor">
                   <rect x="6" y="5" width="4" height="14" />
@@ -721,7 +711,7 @@ function AppContent() {
               }}
               enterLabel={t.menu.enterFullscreen}
               exitLabel={t.menu.exitFullscreen}
-              compact={hud.screenState === 'playing' || device.isMobile}
+              compact={hud.screenState === 'playing'}
             />
           )}
         </div>
@@ -733,10 +723,7 @@ function AppContent() {
           t={t}
           locale={locale}
           isCJK={isCJK}
-          isMobile={device.isMobile}
-          isPortrait={device.isPortrait}
-          viewportHeight={device.viewportHeight}
-          touchControlsEnabled={touchControlsEnabled}
+          viewportHeight={viewportHeight}
           hasSaveData={hud.hasSaveData}
           postGameUnlocked={hud.postGameUnlocked}
           savedBossesDefeated={hud.defeatedBosses.length}
@@ -754,6 +741,7 @@ function AppContent() {
           onOpenControls={() => setControlsOpen(true)}
           onOpenSupport={() => setSupportOpen(true)}
           onOpenBugReport={() => setBugReportOpen(true)}
+          onQuitGame={handleQuitGameRequest}
         />
       )}
 
@@ -766,7 +754,7 @@ function AppContent() {
       {hud.screenState === 'playing' && (
         <div className="pointer-events-none fixed inset-0 flex flex-col justify-between p-4 sm:p-6 pt-safe pb-safe">
           {/* Top row */}
-          <div className={`flex items-start justify-between gap-4 ${device.isMobile ? 'pr-28' : 'pr-40 sm:pr-44'}`}>
+          <div className="flex items-start justify-between gap-4 pr-40 sm:pr-44">
             {/* Top-left: Vitality pip + Single Arrow indicator + 4 Realm Seals */}
             <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-shadow-eclipse">
               <div className="flex items-center gap-2" title={t.hud.vitality} aria-label={t.hud.vitality}>
@@ -808,7 +796,7 @@ function AppContent() {
                 </svg>
                 <span
                   key={`arr-${locale}-${hud.arrowState}`}
-                  className="font-mono-hud text-[11px] tracking-[0.12em] text-[#cfc7b4] whitespace-nowrap"
+                  className="font-mono-hud text-[0.6875rem] tracking-[0.12em] text-[#cfc7b4] whitespace-nowrap"
                 >
                   {arrowLabel}
                 </span>
@@ -821,7 +809,7 @@ function AppContent() {
               {hud.bossRush.active ? (
                 <div
                   data-testid="boss-rush-hud"
-                  className="flex items-center gap-2 border-l border-[#ff8e59]/55 pl-2.5 font-mono-hud text-[11px] tracking-[0.12em]"
+                  className="flex items-center gap-2 border-l border-[#ff8e59]/55 pl-2.5 font-mono-hud text-[0.6875rem] tracking-[0.12em]"
                 >
                   <span className="font-display text-[#ff9f6e] uppercase">{t.hud.bossRushLabel}</span>
                   <span className="text-[#f4ecdc]">
@@ -834,7 +822,7 @@ function AppContent() {
               ) : hud.bossRush.inTemple ? (
                 <div
                   data-testid="boss-rush-temple-hud"
-                  className="flex items-center gap-2 border-l border-[#e6c373]/55 pl-2.5 font-mono-hud text-[11px] tracking-[0.1em]"
+                  className="flex items-center gap-2 border-l border-[#e6c373]/55 pl-2.5 font-mono-hud text-[0.6875rem] tracking-[0.1em]"
                 >
                   <span className="font-display text-[#ff9f6e] uppercase">{t.hud.bossRushLabel}</span>
                   <span className="text-[#d6cbb8] hidden sm:inline">{t.bossRush.templeHudBadge}</span>
@@ -880,7 +868,7 @@ function AppContent() {
                         </div>
                       );
                     })}
-                    <span className="font-mono-hud text-[11px] text-[#b8b09e]">
+                    <span className="font-mono-hud text-[0.6875rem] text-[#b8b09e]">
                       {hud.defeatedBosses.length}/12
                     </span>
                   </div>
@@ -892,7 +880,7 @@ function AppContent() {
                       </span>
                       <span
                         data-testid="hud-run-timer"
-                        className="font-mono-hud text-[11px] tracking-[0.12em] text-[#e6d5a8]"
+                        className="font-mono-hud text-[0.6875rem] tracking-[0.12em] text-[#e6d5a8]"
                       >
                         {formatTime(hud.elapsedSeconds)}
                       </span>
@@ -903,58 +891,10 @@ function AppContent() {
             </div>
           </div>
 
-          {/* Transient upper-center banners (area arrival / boss vanquished / passage unlocked / portrait touch boss header) */}
-          <div
-            className={`flex-1 flex flex-col items-center justify-start pointer-events-none gap-3 ${
-              touchControlsEnabled && device.isPortrait && hud.activeBoss
-                ? 'pt-2'
-                : 'pt-8 sm:pt-10'
-            }`}
-          >
-            {touchControlsEnabled &&
-              device.isPortrait &&
-              hud.activeBoss &&
-              activeBossLocalized &&
-              !hud.activeBoss.introActive &&
-              !hud.activeBoss.dying && (
-                <div
-                  key={`boss-top-${locale}-${hud.activeBoss.id}`}
-                  className="flex flex-col items-center text-center gap-0.5 px-3"
-                >
-                  <h2
-                    className="font-display text-base tracking-[0.16em] text-[#f2ebdd] text-shadow-eclipse leading-tight"
-                    data-testid="active-boss-name"
-                  >
-                    {activeBossLocalized.name}
-                  </h2>
-                  <p className="text-[10px] italic tracking-[0.08em] text-[#c7beaa] text-shadow-eclipse">
-                    {hud.activeBoss.weakExposed ? t.hud.weakPointExposed : activeBossLocalized.epithet}
-                  </p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    {Array.from({ length: hud.activeBoss.maxSeals }).map((_, idx) => {
-                      const intact = idx < hud.activeBoss!.sealsRemaining;
-                      return (
-                        <svg key={idx} viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
-                          <polygon
-                            points="12,2 22,12 12,22 2,12"
-                            fill={
-                              intact
-                                ? hud.activeBoss!.weakExposed
-                                  ? '#fff0b3'
-                                  : '#c94b5a'
-                                : 'rgba(15,18,24,0.5)'
-                            }
-                            stroke={hud.activeBoss!.weakExposed ? '#ffffff' : '#d4c39c'}
-                            strokeWidth="1.5"
-                          />
-                        </svg>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+          {/* Transient upper-center banners (area arrival / boss vanquished / passage unlocked) */}
+          <div className="flex-1 flex flex-col items-center justify-start pointer-events-none gap-3 pt-8 sm:pt-10">
 
-            {zoneText && hud.zoneBanner && !hud.activeBoss && (
+            {zoneText && hud.zoneBanner && !hud.activeBoss && !hud.tutorial.active && (
               <div
                 key={`zone-${locale}-${hud.zoneBanner.biomeId}`}
                 className="flex flex-col items-center text-center transition-opacity duration-200"
@@ -1043,7 +983,7 @@ function AppContent() {
                   <polygon points="9,1.5 16.5,9 9,16.5 1.5,9" fill="#e6c373" stroke="#fff6de" strokeWidth="1.2" />
                 </svg>
                 <div className="text-left">
-                  <p className="font-mono-hud text-[9px] tracking-[0.18em] uppercase text-[#e6c373]">
+                  <p className="font-mono-hud text-[0.5625rem] tracking-[0.18em] uppercase text-[#e6c373]">
                     {t.encyclopedia.achievementUnlockedToast}
                   </p>
                   <p className="font-display text-xs tracking-[0.14em] uppercase text-[#fff5dc]">
@@ -1060,7 +1000,7 @@ function AppContent() {
                 className="flex flex-col items-center text-center px-4 py-1.5 bg-[#0b0e14]/82 border border-[#d6c39c]/32"
                 style={{ opacity: hud.sealedPassageHint.alpha }}
               >
-                <p className="font-mono-hud text-[11px] tracking-[0.12em] text-[#dfd4bc] text-shadow-eclipse">
+                <p className="font-mono-hud text-[0.6875rem] tracking-[0.12em] text-[#dfd4bc] text-shadow-eclipse">
                   {hud.sealedPassageHint.element === 'eclipse'
                     ? t.passages.throneSealed
                     : t.passages.elementSealed.replace(
@@ -1073,19 +1013,14 @@ function AppContent() {
           </div>
 
           {/* Bottom row: Boss Encounter Name / Lore Echo / Interact Hint */}
-          <div
-            className={`flex flex-col items-center justify-end gap-2 min-h-[58px] ${
-              touchControlsEnabled ? (device.isPortrait ? 'mb-[174px]' : 'mb-[10px]') : ''
-            }`}
-          >
+          <div className="flex flex-col items-center justify-end gap-2 min-h-[3.625rem]">
             {hud.watcherEchoTimer > 0 && !hud.loreOverlay && !hud.activeBoss && (
               <p className="text-xs italic tracking-[0.12em] text-[#b9c6cf]/80 text-shadow-eclipse">
                 {t.hud.watcherEcho}
               </p>
             )}
 
-            {!touchControlsEnabled &&
-              hud.interactPrompt &&
+            {hud.interactPrompt &&
               !hud.loreOverlay &&
               !hud.memorialOverlay &&
               !hud.journalOverlayOpen &&
@@ -1094,7 +1029,9 @@ function AppContent() {
               <span
                 data-testid={hud.interactTargetKind === 'throne' ? 'throne-sit-prompt' : 'interact-prompt'}
                 className={
-                  hud.interactTargetKind === 'throne' || hud.interactTargetKind === 'boss_rush'
+                  hud.interactTargetKind === 'throne' ||
+                  hud.interactTargetKind === 'boss_rush' ||
+                  hud.interactTargetKind === 'bell'
                     ? 'font-display text-sm sm:text-base tracking-[0.22em] text-[#f4ecdc] text-shadow-eclipse border-b border-[#e6c373]/55 pb-1'
                     : 'font-mono-hud text-xs tracking-[0.14em] text-[#e6dfd1] text-shadow-eclipse'
                 }
@@ -1104,21 +1041,25 @@ function AppContent() {
                     ? hud.gamepadActive
                       ? t.hud.interactSitGamepad
                       : t.hud.interactSit
-                    : hud.interactTargetKind === 'boss_rush'
+                    : hud.interactTargetKind === 'bell'
                       ? hud.gamepadActive
-                        ? t.hud.interactBossRushGamepad
-                        : t.hud.interactBossRush
-                      : hud.interactTargetKind === 'journal'
+                        ? t.hud.interactBellGamepad
+                        : t.hud.interactBell
+                      : hud.interactTargetKind === 'boss_rush'
                         ? hud.gamepadActive
-                          ? t.hud.interactJournalGamepad
-                          : t.hud.interactJournal
-                        : hud.interactTargetKind === 'memorial'
+                          ? t.hud.interactBossRushGamepad
+                          : t.hud.interactBossRush
+                        : hud.interactTargetKind === 'journal'
                           ? hud.gamepadActive
-                            ? t.hud.interactMemorialGamepad
-                            : t.hud.interactMemorial
-                          : hud.gamepadActive
-                            ? t.hud.interactReadGamepad
-                            : t.hud.interactRead,
+                            ? t.hud.interactJournalGamepad
+                            : t.hud.interactJournal
+                          : hud.interactTargetKind === 'memorial'
+                            ? hud.gamepadActive
+                              ? t.hud.interactMemorialGamepad
+                              : t.hud.interactMemorial
+                            : hud.gamepadActive
+                              ? t.hud.interactReadGamepad
+                              : t.hud.interactRead,
                   hud.gamepadActive
                     ? formatGamepadButtonLabel(controlConfig.gamepad.interact)
                     : formatKeyCodeLabel(controlConfig.keyboard.interact, {
@@ -1135,11 +1076,7 @@ function AppContent() {
               <div
                 key={`lore-${locale}-${hud.loreOverlay?.loreId ?? 'custom'}`}
                 data-testid="lore-overlay"
-                className={
-                  touchControlsEnabled && !device.isPortrait
-                    ? 'animate-locale-swap fixed top-14 left-1/2 -translate-x-1/2 z-30 w-[min(90vw,440px)] px-5 py-2.5 text-center bg-[#0b0e14]/94 border-t border-b border-[#e6c373]/55 shadow-[0_12px_36px_rgba(0,0,0,0.72)]'
-                    : 'animate-locale-swap px-6 sm:px-7 py-3.5 sm:py-4 text-center max-w-[min(92vw,32rem)] bg-[#0b0e14]/92 border-t border-b border-[#e6c373]/50 shadow-[0_12px_36px_rgba(0,0,0,0.68)]'
-                }
+                className="animate-locale-swap px-6 sm:px-7 py-3.5 sm:py-4 text-center max-w-[min(92vw,32rem)] bg-[#0b0e14]/92 border-t border-b border-[#e6c373]/50 shadow-[0_12px_36px_rgba(0,0,0,0.68)]"
                 style={{
                   opacity: hud.loreOverlay
                     ? Math.min(1, hud.loreOverlay.timer * 1.8)
@@ -1147,18 +1084,17 @@ function AppContent() {
                 }}
               >
                 <p
-                  className={`font-display text-[11px] ${isCJK ? 'tracking-[0.26em]' : 'tracking-[0.24em]'} text-[#e6c373] mb-1.5 uppercase`}
+                  className={`font-display text-[0.6875rem] ${isCJK ? 'tracking-[0.26em]' : 'tracking-[0.24em]'} text-[#e6c373] mb-1.5 uppercase`}
                 >
                   {loreText.title}
                 </p>
-                <p className="text-[13px] sm:text-base leading-relaxed italic text-[#ede6d6]">
+                <p className="text-[0.8125rem] sm:text-base leading-relaxed italic text-[#ede6d6]">
                   {loreText.text}
                 </p>
               </div>
             )}
 
-            {!(touchControlsEnabled && device.isPortrait) &&
-              hud.activeBoss &&
+            {hud.activeBoss &&
               activeBossLocalized &&
               !hud.activeBoss.introActive &&
               !hud.activeBoss.dying && (
@@ -1172,7 +1108,7 @@ function AppContent() {
                 >
                   {activeBossLocalized.name}
                 </h2>
-                <p className="text-[11px] italic tracking-[0.1em] text-[#c7beaa] text-shadow-eclipse">
+                <p className="text-[0.6875rem] italic tracking-[0.1em] text-[#c7beaa] text-shadow-eclipse">
                   {hud.activeBoss.weakExposed ? t.hud.weakPointExposed : activeBossLocalized.epithet}
                 </p>
                 <div className="flex items-center gap-2.5 mt-0.5">
@@ -1202,71 +1138,17 @@ function AppContent() {
         </div>
       )}
 
-      {/* DUAL-STICK TOUCH CONTROLS (OFF BY DEFAULT — ENABLED VIA PAUSE MENU TOGGLE) */}
-      {touchControlsEnabled &&
-        hud.screenState === 'playing' &&
-        !hud.memorialOverlay &&
-        !hud.journalOverlayOpen &&
-        !hud.bossRushModalOpen &&
-        introMode === null && (
-          <MobileTouchControls
-            t={t}
-            arrowState={hud.arrowState}
-            interactTargetKind={
-              hud.interactPrompt && !hud.loreOverlay && !hud.activeBoss
-                ? hud.interactTargetKind
-                : null
-            }
-            isPortrait={device.isPortrait}
-            touchLayout={controlConfig.touch}
-            resetTrigger={hud.loreOverlay ? (hud.loreOverlay.loreId ?? hud.loreOverlay.title) : ''}
-            getDrawCharge={() => engineRef.current?.getDrawCharge() ?? 0}
-            onMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
-            onStartDraw={(angle) => engineRef.current?.touchStartDraw(angle)}
-            onUpdateAim={(angle) => engineRef.current?.touchUpdateAim(angle)}
-            onReleaseDraw={(cancel, releaseAngle) =>
-              engineRef.current?.touchReleaseDraw(cancel, releaseAngle)
-            }
-            onRecallChange={(held) => engineRef.current?.setTouchRecall(held)}
-            onDodge={() => engineRef.current?.triggerTouchDodge()}
-            onInteract={() => engineRef.current?.triggerTouchInteract()}
-          />
-        )}
-
-      {/* SUBTLE MOBILE TOUCH DISCOVERY HINT (only on mobile when Touch Controls are OFF; auto-hides after 4s) */}
-      {showMobileTouchHint && (
-          <div
-            data-testid="mobile-touch-hint"
-            className="fixed bottom-4 inset-x-3 z-30 flex justify-center pb-safe pointer-events-none"
-          >
-            <div className="pointer-events-auto max-w-sm w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 border border-[#e6c373]/48 bg-[#0a0e16]/94 shadow-[0_12px_32px_rgba(0,0,0,0.78)]">
-              <span className="text-[11px] leading-snug text-[#e2d9c5]">
-                {t.mobile.touchHintMessage}
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  data-testid="mobile-touch-hint-enable"
-                  onClick={() => {
-                    setTouchControlsEnabled(true);
-                    setMobileTouchHintDismissed(true);
-                  }}
-                  className="px-2.5 py-1.5 font-display text-[10px] tracking-[0.14em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/18 text-[#fff2cc] hover:bg-[#e6c373]/30 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {t.mobile.touchHintEnable}
-                </button>
-                <button
-                  type="button"
-                  aria-label={t.ranking.close}
-                  onClick={() => setMobileTouchHintDismissed(true)}
-                  className="w-7 h-7 flex items-center justify-center border border-[#5a606c]/55 text-[#9c9588] hover:text-[#f2ebdd] cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+      {/* INTERACTIVE COMBAT TUTORIAL HUD (First run before Tomb, or replayed via Resonance Bell) */}
+      {hud.screenState === 'playing' && introMode === null && hud.tutorial.active && (
+        <TutorialOverlay
+          t={t}
+          isCJK={isCJK}
+          tutorial={hud.tutorial}
+          gamepadActive={hud.gamepadActive}
+          controlConfig={controlConfig}
+          onSkipOrExit={() => engineRef.current?.skipOrExitTutorial()}
+        />
+      )}
 
       {/* MEMORIAL NARRATIVE MODAL */}
       {hud.memorialOverlay && introMode === null && (
@@ -1320,30 +1202,14 @@ function AppContent() {
         />
       )}
 
-      {/* Controls Configuration Modal (PC / Gamepad / Touch) */}
-      {controlsOpen && !touchEditorOpen && (
+      {/* Controls Configuration Modal (PC Keyboard/Mouse & Gamepad) */}
+      {controlsOpen && (
         <ControlsModal
           t={t}
           isCJK={isCJK}
-          isMobile={device.isMobile}
-          isPortrait={device.isPortrait}
           config={controlConfig}
-          touchControlsEnabled={touchControlsEnabled}
           onChangeConfig={setControlConfig}
-          onToggleTouchControls={() => setTouchControlsEnabled((prev) => !prev)}
-          onOpenTouchEditor={() => setTouchEditorOpen(true)}
           onClose={() => setControlsOpen(false)}
-        />
-      )}
-
-      {/* Full-Screen Visual Touch Layout Drag & Resize Editor */}
-      {touchEditorOpen && (
-        <TouchLayoutEditor
-          t={t}
-          config={controlConfig}
-          isPortrait={device.isPortrait}
-          onChange={setControlConfig}
-          onClose={() => setTouchEditorOpen(false)}
         />
       )}
 
@@ -1363,8 +1229,6 @@ function AppContent() {
           t={t}
           locale={locale}
           isCJK={isCJK}
-          isMobile={device.isMobile}
-          touchControlsEnabled={touchControlsEnabled}
           onClose={() => setBugReportOpen(false)}
         />
       )}
@@ -1375,7 +1239,7 @@ function AppContent() {
           <div
             key={`pause-${locale}`}
             data-testid="pause-modal-card"
-            className="animate-locale-swap w-full max-w-xs sm:max-w-[540px] [@media(max-height:460px)]:max-w-[600px] max-h-[92dvh] [@media(max-height:460px)]:max-h-[96dvh] overflow-y-auto border border-[#d6c39c]/45 bg-[#10141c] p-4 sm:p-5 [@media(max-height:460px)]:px-4 [@media(max-height:460px)]:py-2.5 flex flex-col items-center gap-3 sm:gap-3.5 [@media(max-height:460px)]:gap-2 text-center"
+            className="animate-locale-swap w-full max-w-xs sm:max-w-[33.75rem] [@media(max-height:460px)]:max-w-[37.5rem] max-h-[92dvh] [@media(max-height:460px)]:max-h-[96dvh] overflow-y-auto border border-[#d6c39c]/45 bg-[#10141c] p-4 sm:p-5 [@media(max-height:460px)]:px-4 [@media(max-height:460px)]:py-2.5 flex flex-col items-center gap-3 sm:gap-3.5 [@media(max-height:460px)]:gap-2 text-center"
           >
             <h2
               data-testid="pause-heading"
@@ -1399,13 +1263,13 @@ function AppContent() {
                 data-testid="audio-mixer"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono-hud text-[10px] tracking-[0.22em] uppercase text-[#a89f8d]">
+                  <span className="font-mono-hud text-[0.625rem] tracking-[0.22em] uppercase text-[#a89f8d]">
                     {t.menu.audioMixer}
                   </span>
                   <button
                     type="button"
                     onClick={() => engineRef.current?.toggleMute()}
-                    className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#c7bea9] hover:text-[#ffe599] transition-colors cursor-pointer"
+                    className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#c7bea9] hover:text-[#ffe599] transition-colors cursor-pointer"
                   >
                     {hud.muted ? t.menu.soundOff : t.menu.soundOn}
                   </button>
@@ -1413,7 +1277,7 @@ function AppContent() {
 
                 {/* Music channel */}
                 <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-[0.6875rem]">
                     <button
                       type="button"
                       data-testid="toggle-music-btn"
@@ -1422,7 +1286,7 @@ function AppContent() {
                     >
                       {t.menu.music}
                     </button>
-                    <span className="font-mono-hud text-[10px] text-[#e6c373]">
+                    <span className="font-mono-hud text-[0.625rem] text-[#e6c373]">
                       {hud.muted || hud.musicMuted ? t.menu.musicOff : `${Math.round(hud.musicVolume * 100)}%`}
                     </span>
                   </div>
@@ -1441,11 +1305,11 @@ function AppContent() {
 
                 {/* SFX channel */}
                 <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-[0.6875rem]">
                     <span className="font-display tracking-[0.14em] uppercase text-[#dfd6c3]">
                       {t.menu.sfx}
                     </span>
-                    <span className="font-mono-hud text-[10px] text-[#e6c373]">
+                    <span className="font-mono-hud text-[0.625rem] text-[#e6c373]">
                       {hud.muted ? t.menu.soundOff : `${Math.round(hud.sfxVolume * 100)}%`}
                     </span>
                   </div>
@@ -1464,7 +1328,7 @@ function AppContent() {
 
                 {/* Ambience channel */}
                 <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-[0.6875rem]">
                     <button
                       type="button"
                       data-testid="toggle-ambience-btn"
@@ -1473,7 +1337,7 @@ function AppContent() {
                     >
                       {t.menu.ambience}
                     </button>
-                    <span className="font-mono-hud text-[10px] text-[#e6c373]">
+                    <span className="font-mono-hud text-[0.625rem] text-[#e6c373]">
                       {hud.muted || hud.ambienceMuted
                         ? t.menu.ambienceOff
                         : `${Math.round(hud.ambienceVolume * 100)}%`}
@@ -1499,31 +1363,9 @@ function AppContent() {
                   className="w-full border border-[#d6c39c]/22 bg-[#0b0e14]/75 px-3.5 py-2.5 [@media(max-height:460px)]:px-2.5 [@media(max-height:460px)]:py-1.5 flex flex-col gap-1.5 [@media(max-height:460px)]:gap-1"
                   data-testid="pause-options"
                 >
-                  <span className="font-mono-hud text-[10px] tracking-[0.22em] uppercase text-[#a89f8d]">
+                  <span className="font-mono-hud text-[0.625rem] tracking-[0.22em] uppercase text-[#a89f8d]">
                     {t.menu.options}
                   </span>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={touchControlsEnabled}
-                    data-testid="toggle-touch-controls-btn"
-                    onClick={() => setTouchControlsEnabled((prev) => !prev)}
-                    className="w-full flex items-center justify-between gap-2 py-0.5 text-[11px] cursor-pointer group"
-                  >
-                    <span className="font-display tracking-[0.12em] uppercase text-[#dfd6c3] group-hover:text-[#ffe599] transition-colors">
-                      {t.menu.touchControls}
-                    </span>
-                    <span
-                      className={`font-mono-hud text-[10px] tracking-[0.1em] uppercase px-2 py-0.5 border shrink-0 ${
-                        touchControlsEnabled
-                          ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#ffe9a6]'
-                          : 'border-[#5a606c]/55 bg-[#121620] text-[#8d887e]'
-                      }`}
-                    >
-                      {touchControlsEnabled ? t.menu.toggleOn : t.menu.toggleOff}
-                    </span>
-                  </button>
 
                   <button
                     type="button"
@@ -1531,13 +1373,13 @@ function AppContent() {
                     aria-checked={showTimerHud}
                     data-testid="toggle-timer-hud-btn"
                     onClick={() => setShowTimerHud((prev) => !prev)}
-                    className="w-full flex items-center justify-between gap-2 py-0.5 text-[11px] cursor-pointer group"
+                    className="w-full flex items-center justify-between gap-2 py-0.5 text-[0.6875rem] cursor-pointer group"
                   >
                     <span className="font-display tracking-[0.12em] uppercase text-[#dfd6c3] group-hover:text-[#ffe599] transition-colors">
                       {t.menu.showTimerHud}
                     </span>
                     <span
-                      className={`font-mono-hud text-[10px] tracking-[0.1em] uppercase px-2 py-0.5 border shrink-0 ${
+                      className={`font-mono-hud text-[0.625rem] tracking-[0.1em] uppercase px-2 py-0.5 border shrink-0 ${
                         showTimerHud
                           ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#ffe9a6]'
                           : 'border-[#5a606c]/55 bg-[#121620] text-[#8d887e]'
@@ -1554,22 +1396,18 @@ function AppContent() {
                   data-testid="pause-controls-summary"
                 >
                   <div>
-                    <p className="font-mono-hud text-[9px] tracking-[0.2em] uppercase text-[#9c927f] mb-0.5">
+                    <p className="font-mono-hud text-[0.5625rem] tracking-[0.2em] uppercase text-[#9c927f] mb-0.5">
                       {t.menu.controlsSummaryTitle}
                     </p>
-                    <p className="text-[10.5px] [@media(max-height:460px)]:text-[10px] leading-snug text-[#cfc6b4]">
-                      {touchControlsEnabled
-                        ? t.menu.controlsTouch
-                        : hud.gamepadActive
-                          ? t.menu.controlsGamepad
-                          : t.menu.controlsDesktop}
+                    <p className="text-[0.6563rem] [@media(max-height:460px)]:text-[0.625rem] leading-snug text-[#cfc6b4]">
+                      {hud.gamepadActive ? t.menu.controlsGamepad : t.menu.controlsDesktop}
                     </p>
                   </div>
                   <button
                     type="button"
                     data-testid="pause-configure-controls-btn"
                     onClick={() => setControlsOpen(true)}
-                    className="w-full py-1.5 px-2.5 font-display text-[10px] tracking-[0.16em] uppercase border border-[#e6c373]/60 bg-[#e6c373]/10 text-[#ffeec0] hover:bg-[#e6c373]/24 transition-colors cursor-pointer whitespace-nowrap"
+                    className="w-full py-1.5 px-2.5 font-display text-[0.625rem] tracking-[0.16em] uppercase border border-[#e6c373]/60 bg-[#e6c373]/10 text-[#ffeec0] hover:bg-[#e6c373]/24 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     {t.menu.configureControls}
                   </button>
@@ -1577,28 +1415,51 @@ function AppContent() {
               </div>
             </div>
 
-            <div className="w-full grid grid-cols-2 gap-2.5 [@media(max-height:460px)]:gap-2">
+            <div className="w-full flex flex-col gap-2 [@media(max-height:460px)]:gap-1.5">
+              {hud.tutorial.active && (
+                <button
+                  type="button"
+                  data-testid="pause-exit-tutorial-btn"
+                  onClick={() => engineRef.current?.skipOrExitTutorial()}
+                  className="w-full py-2 [@media(max-height:460px)]:py-1.5 font-display text-xs tracking-[0.18em] uppercase border border-[#e6c373]/60 bg-[#e6c373]/12 text-[#ffeec0] hover:bg-[#e6c373]/24 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {hud.tutorial.mode === 'bell-replay'
+                    ? t.tutorial.returnToTombButton
+                    : t.tutorial.skipButton}
+                </button>
+              )}
+              <div className="w-full grid grid-cols-2 gap-2.5 [@media(max-height:460px)]:gap-2">
+                <button
+                  type="button"
+                  data-testid="pause-restart-btn"
+                  onClick={handleRestartRequest}
+                  className="w-full py-2 [@media(max-height:460px)]:py-1.5 font-display text-xs tracking-[0.18em] uppercase border border-[#6e737b]/55 text-[#d4cbb8] hover:border-[#e6c373]/70 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {t.menu.restart}
+                </button>
+                <button
+                  type="button"
+                  data-testid="pause-main-menu-btn"
+                  onClick={() => engineRef.current?.returnToTitle()}
+                  className="w-full py-2 [@media(max-height:460px)]:py-1.5 font-display text-xs tracking-[0.16em] uppercase border border-[#4a4f57]/55 text-[#bfb6a5] hover:border-[#d6c39c]/65 hover:text-[#f2ead9] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {t.menu.title}
+                </button>
+              </div>
               <button
                 type="button"
-                data-testid="pause-restart-btn"
-                onClick={handleRestartRequest}
-                className="w-full py-2 [@media(max-height:460px)]:py-1.5 font-display text-xs tracking-[0.2em] uppercase border border-[#6e737b]/55 text-[#d4cbb8] hover:border-[#e6c373]/70 transition-colors cursor-pointer"
+                data-testid="pause-quit-game-btn"
+                onClick={handleQuitGameRequest}
+                className="w-full py-2 [@media(max-height:460px)]:py-1.5 font-display text-xs tracking-[0.2em] uppercase border border-[#7c3d46]/65 bg-[#c94b5a]/10 text-[#e4bcc1] hover:border-[#c94b5a] hover:bg-[#c94b5a]/24 hover:text-[#fff0f2] transition-colors cursor-pointer whitespace-nowrap"
               >
-                {t.menu.restart}
-              </button>
-              <button
-                type="button"
-                onClick={() => engineRef.current?.returnToTitle()}
-                className="w-full py-2 [@media(max-height:460px)]:py-1.5 font-display text-xs tracking-[0.2em] uppercase border border-[#4a4f57]/55 text-[#a69f90] hover:text-[#e6dfd1] transition-colors cursor-pointer"
-              >
-                {t.menu.exit}
+                {t.menu.quitGame}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* CONFIRMATION MODAL (Prevents accidental save overwrite or mid-run reset) */}
+      {/* CONFIRMATION MODAL (Prevents accidental save overwrite, mid-run reset, or quitting) */}
       {confirmModal !== null && (
         <div
           data-testid="confirm-modal"
@@ -1606,12 +1467,18 @@ function AppContent() {
         >
           <div className="w-full max-w-sm border border-[#e6c373]/48 bg-[#0e131d] px-6 py-6 flex flex-col items-center gap-4 text-center shadow-[0_24px_64px_rgba(0,0,0,0.88)]">
             <h3 className="font-display text-lg tracking-[0.18em] uppercase text-[#f6eedb]">
-              {confirmModal.kind === 'new-game' ? t.menu.confirmNewGameTitle : t.menu.confirmRestartTitle}
+              {confirmModal.kind === 'new-game'
+                ? t.menu.confirmNewGameTitle
+                : confirmModal.kind === 'quit'
+                  ? t.menu.confirmQuitTitle
+                  : t.menu.confirmRestartTitle}
             </h3>
             <p className="text-xs sm:text-sm leading-relaxed text-[#cbc2b0]">
               {(confirmModal.kind === 'new-game'
                 ? t.menu.confirmNewGameBody
-                : t.menu.confirmRestartBody
+                : confirmModal.kind === 'quit'
+                  ? t.menu.confirmQuitBody
+                  : t.menu.confirmRestartBody
               ).replace(
                 '{count}',
                 String(hud.bossRush.active ? hud.bossRush.bossIndex : hud.defeatedBosses.length)
@@ -1635,6 +1502,44 @@ function AppContent() {
                 {t.menu.confirmAction}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* GRACEFUL EXIT SCREEN (Browser fallback when OS tab cannot be closed programmatically) */}
+      {exitedGame && (
+        <div
+          data-testid="quit-game-screen"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#06080f] px-6 text-center"
+        >
+          <div className="w-full max-w-md border border-[#d6c39c]/36 bg-[#0b0e16]/96 px-8 py-9 flex flex-col items-center gap-5 shadow-[0_24px_64px_rgba(0,0,0,0.9)]">
+            <svg viewBox="0 0 84 44" className="w-16 h-auto opacity-85" aria-hidden="true">
+              <circle cx="42" cy="22" r="18" fill="none" stroke="#e6c373" strokeWidth="0.9" opacity="0.42" />
+              <circle cx="42" cy="22" r="14" fill="#f0c86e" opacity="0.96" />
+              <circle cx="42" cy="22" r="11.8" fill="#080b13" />
+              <line x1="8" y1="22" x2="74" y2="22" stroke="#fff3c6" strokeWidth="1.5" />
+              <polygon points="79,22 70,18 70,26" fill="#fff3c6" />
+              <polygon points="6,22 14,19 12,22 14,25" fill="#c94b5a" />
+            </svg>
+            <h2
+              className={`font-display text-xl sm:text-2xl ${isCJK ? 'tracking-[0.26em]' : 'tracking-[0.2em]'} text-[#f5ecd9] uppercase`}
+            >
+              {t.menu.quitScreenTitle}
+            </h2>
+            <p className="text-sm leading-relaxed text-[#bfb7a6]">
+              {t.menu.quitScreenSubtitle}
+            </p>
+            <button
+              type="button"
+              data-testid="quit-screen-return-btn"
+              onClick={() => {
+                setExitedGame(false);
+                engineRef.current?.returnToTitle();
+              }}
+              className="mt-1 px-6 py-2.5 font-display text-xs tracking-[0.2em] uppercase border border-[#e6c373]/78 bg-[#e6c373]/14 text-[#f8f0df] hover:bg-[#e6c373]/26 transition-colors cursor-pointer"
+            >
+              {t.menu.returnToGame}
+            </button>
           </div>
         </div>
       )}
@@ -1702,7 +1607,7 @@ function AppContent() {
 
             <div className="w-full flex justify-center gap-8 border-t border-b border-[#d6c39c]/16 py-3.5 font-mono-hud">
               <div className="flex flex-col">
-                <span className="text-[10px] tracking-[0.18em] text-[#8d857b]">{t.status.seals}</span>
+                <span className="text-[0.625rem] tracking-[0.18em] text-[#8d857b]">{t.status.seals}</span>
                 <span className="text-lg text-[#ebe3d3]" data-testid="death-seals-count">
                   {hud.bossRush.active
                     ? `${hud.bossRush.bossIndex}/${hud.bossRush.totalBosses}`
@@ -1710,13 +1615,13 @@ function AppContent() {
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] tracking-[0.18em] text-[#8d857b]">{t.status.deaths}</span>
+                <span className="text-[0.625rem] tracking-[0.18em] text-[#8d857b]">{t.status.deaths}</span>
                 <span className="text-lg text-[#ebe3d3]">
                   {hud.bossRush.active ? hud.bossRush.deaths : hud.deaths}
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] tracking-[0.18em] text-[#8d857b]">{t.status.time}</span>
+                <span className="text-[0.625rem] tracking-[0.18em] text-[#8d857b]">{t.status.time}</span>
                 <span className="text-lg text-[#ebe3d3]">
                   {hud.bossRush.active
                     ? formatSplitTimeMs(Math.round(hud.bossRush.elapsedSeconds * 1000))

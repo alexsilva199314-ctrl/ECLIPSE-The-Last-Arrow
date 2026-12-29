@@ -1,4 +1,4 @@
-import type { KeyboardAction, TouchControlId } from '../game/controls/ControlConfig';
+import type { KeyboardAction } from '../game/controls/ControlConfig';
 import type { AchievementId } from '../game/progression/MasterySeals';
 import type { BiomeId, BossId, ElementId } from '../game/types';
 
@@ -77,14 +77,12 @@ export interface Translations {
     savedProgress: string;
     ranking: string;
     options: string;
-    touchControls: string;
     toggleOn: string;
     toggleOff: string;
     showTimerHud: string;
     controlsSummaryTitle: string;
     controlsDesktop: string;
     controlsGamepad: string;
-    controlsTouch: string;
     confirmNewGameTitle: string;
     confirmNewGameBody: string;
     confirmRestartTitle: string;
@@ -97,6 +95,12 @@ export interface Translations {
     controlsButton: string;
     configureControls: string;
     createdByCredit: string;
+    quitGame: string;
+    confirmQuitTitle: string;
+    confirmQuitBody: string;
+    quitScreenTitle: string;
+    quitScreenSubtitle: string;
+    returnToGame: string;
   };
   ranking: {
     title: string;
@@ -159,7 +163,6 @@ export interface Translations {
   };
   controls: {
     hint: string;
-    mobileHint: string;
     tutorialArrow: string;
     tutorialRecall: string;
     tutorialRoll: string;
@@ -169,7 +172,6 @@ export interface Translations {
     subtitle: string;
     tabKeyboard: string;
     tabGamepad: string;
-    tabTouch: string;
     keyboardHint: string;
     pressAnyKey: string;
     pressGamepadBtn: string;
@@ -180,31 +182,11 @@ export interface Translations {
     gamepadDisconnected: string;
     swapSticks: string;
     stickDeadzone: string;
-    touchVisualEditorCardTitle: string;
-    touchVisualEditorCardDesc: string;
-    openTouchEditor: string;
-    touchEditorTitle: string;
-    touchEditorHint: string;
-    sizeLabel: string;
-    opacityLabel: string;
-    touchScaleSummary: string;
-    orientationLandscape: string;
-    orientationPortrait: string;
     mouseLeft: string;
     mouseRight: string;
     mouseMiddle: string;
     spaceKey: string;
     actions: Record<KeyboardAction, string>;
-    touchControls: Record<TouchControlId, string>;
-  };
-  mobile: {
-    move: string;
-    shoot: string;
-    recall: string;
-    dodge: string;
-    interact: string;
-    touchHintMessage: string;
-    touchHintEnable: string;
   };
   hud: {
     vitality: string;
@@ -222,6 +204,8 @@ export interface Translations {
     interactJournalGamepad: string;
     interactBossRush: string;
     interactBossRushGamepad: string;
+    interactBell: string;
+    interactBellGamepad: string;
     bossRushLabel: string;
     weakPointExposed: string;
     watcherEcho: string;
@@ -374,6 +358,32 @@ export interface Translations {
     openEmailButton: string;
     copyReportButton: string;
     copied: string;
+  };
+  tutorial: {
+    kicker: string;
+    chamberTitle: string;
+    chamberSubtitle: string;
+    sentinelName: string;
+    skipButton: string;
+    returnToTombButton: string;
+    stepMoveTitle: string;
+    stepMoveDesktop: string;
+    stepMoveGamepad: string;
+    stepDodgeTitle: string;
+    stepDodgeDesktop: string;
+    stepDodgeGamepad: string;
+    stepShootTitle: string;
+    stepShootDesktop: string;
+    stepShootGamepad: string;
+    stepRecallTitle: string;
+    stepRecallDesktop: string;
+    stepRecallGamepad: string;
+    stepCombatTitle: string;
+    stepCombatBody: string;
+    stepCompleteTitle: string;
+    stepCompleteFirstBody: string;
+    stepCompleteReplayBody: string;
+    dodgeTip: string;
   };
   languages: Record<Locale, string>;
 }

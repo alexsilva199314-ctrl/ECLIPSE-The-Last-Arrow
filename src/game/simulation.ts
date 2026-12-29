@@ -36,6 +36,18 @@ import {
 } from './progression/ElementalProgressionManager';
 import { isArrowEnRouteToOpenWeakPoint, isArrowHitValidForWeakPoint } from './weakPoints';
 import {
+  advanceTutorialMovement,
+  buildTutorialHudSummary,
+  createActiveTutorialState,
+  createInactiveTutorialState,
+  markTutorialCompleted,
+  recordTutorialDodge,
+  recordTutorialRecallComplete,
+  recordTutorialSentinelHit,
+  type TutorialMode,
+  type TutorialReturnSnapshot,
+} from './tutorial/CombatTutorial';
+import {
   ARENAS,
   BIOME_LABELS,
   BOSS_RUSH_TEMPLE_CENTER,
@@ -47,6 +59,10 @@ import {
   resolveCircleWorldCollision,
   SANCTUARY_CENTER,
   THRONE_POS,
+  TILE_SIZE,
+  TUTORIAL_ARENA_CENTER,
+  TUTORIAL_PLAYER_SPAWN,
+  TUTORIAL_SENTINEL_HOME,
   type WorldData,
 } from './world';
 import { stepWorldDrainAndGuidingLight } from './worldDrain';
@@ -263,6 +279,7 @@ export function createInitialGameState(
     interactThrone: false,
     interactJournal: false,
     interactBossRush: false,
+    interactBell: false,
     memorials: [],
     unlockedPassages: [],
     passageAnims: [],
@@ -323,6 +340,7 @@ export function createInitialGameState(
     bossFightShotsHit: 0,
     unlockedAchievements: [...unlockedAchievements],
     achievementToast: null,
+    tutorial: createInactiveTutorialState(TUTORIAL_SENTINEL_HOME),
   };
 }
 
@@ -771,6 +789,202 @@ export function enterBossRushTemple(
   state.screenState = 'playing';
 }
 
+export function enterCombatTutorial(
+  state: GameState,
+  world: WorldData,
+  mode: TutorialMode
+): void {
+  const savedSnapshot: TutorialReturnSnapshot | null =
+    mode === 'bell-replay'
+      ? {
+          playerPos: { x: state.player.x, y: state.player.y },
+          defeatedBosses: [...state.defeatedBosses],
+          unlockedPassages: [...state.unlockedPassages],
+          discoveredLoreIds: [...state.discoveredLoreIds],
+          deaths: state.deaths,
+          elapsedSeconds: state.elapsedRunTime,
+          lastCheckpoint: { ...state.lastCheckpoint },
+        }
+      : null;
+
+  const spawn = TUTORIAL_PLAYER_SPAWN;
+  world.sealedBossId = null;
+  world.sealedGateProgress = 0;
+
+  state.activeBossId = null;
+  state.rematchBossId = null;
+  state.bossRush.active = false;
+  state.bossRush.inTemple = false;
+  state.bossRushModalOpen = false;
+  state.journalOverlayOpen = false;
+  state.memorialOverlay = null;
+  state.loreOverlay = null;
+  state.passageBanner = null;
+  state.sealedPassageHint = null;
+  state.bossBannerVictory = null;
+  state.interactTarget = null;
+  state.interactMemorialBossId = null;
+  state.interactThrone = false;
+  state.interactJournal = false;
+  state.interactBossRush = false;
+  state.interactBell = false;
+
+  state.player.x = spawn.x;
+  state.player.y = spawn.y;
+  state.player.vx = 0;
+  state.player.vy = 0;
+  state.player.hp = 1;
+  state.player.alive = true;
+  state.player.animState = 'idle';
+  state.player.aimAngle = -Math.PI / 2;
+  state.player.facingX = 0;
+  state.player.facingY = -1;
+  state.player.rollTimer = 0;
+  state.player.rollCooldown = 0;
+  state.player.rollBuffer = 0;
+  state.player.invulnTimer = 0.4;
+  state.player.drawCharge = 0;
+  state.player.deathTimer = 0;
+  state.player.trailGhosts = [];
+  state.player.scarfPoints = Array.from({ length: 4 }, (_, i) => ({
+    x: spawn.x,
+    y: spawn.y + i * 3,
+  }));
+
+  state.arrow.state = 'held';
+  state.arrow.x = spawn.x;
+  state.arrow.y = spawn.y;
+  state.arrow.prevX = spawn.x;
+  state.arrow.prevY = spawn.y;
+  state.arrow.vx = 0;
+  state.arrow.vy = 0;
+  state.arrow.trail = [];
+  state.arrow.embeddedIn = undefined;
+  state.arrow.canHitOnReturn = true;
+  state.arrow.recallChimedBells = [];
+
+  state.hazards = [];
+  state.hitRings = [];
+  state.decals = [];
+  for (let i = 0; i < state.particles.length; i++) {
+    state.particles[i].active = false;
+  }
+
+  state.currentBiome = 'sanctuary';
+  state.hitstopTimer = 0;
+  state.shakeTrauma = 0;
+  state.flashAlpha = 0;
+  state.fadeAlpha = 0.72;
+  state.deathModalDelayTimer = 0;
+  state.bowDrawSoundPlayed = false;
+  state.bowFullChargePlayed = false;
+  state.guidingLight.active = false;
+  state.guidingLight.alpha = 0;
+  state.guidingLight.trail = [];
+  state.ambientMotes = createAmbientMotes(TUTORIAL_ARENA_CENTER.x, TUTORIAL_ARENA_CENTER.y);
+
+  state.tutorial = createActiveTutorialState(mode, TUTORIAL_SENTINEL_HOME, savedSnapshot);
+  state.zoneBanner = {
+    biomeId: 'sanctuary',
+    name: '__combat_tutorial__',
+    subtitle: '__combat_tutorial__',
+    timer: 2.9,
+  };
+  state.cameraX = TUTORIAL_ARENA_CENTER.x;
+  state.cameraY = TUTORIAL_ARENA_CENTER.y;
+  state.screenState = 'playing';
+}
+
+export function exitCombatTutorial(
+  state: GameState,
+  world: WorldData,
+  persistCompletion = true
+): void {
+  if (persistCompletion) {
+    markTutorialCompleted();
+  }
+  const snap = state.tutorial.savedSnapshot;
+  const wasReplay = state.tutorial.mode === 'bell-replay' && snap !== null;
+  state.tutorial = createInactiveTutorialState(TUTORIAL_SENTINEL_HOME);
+
+  const targetPos = wasReplay
+    ? { x: snap.playerPos.x, y: snap.playerPos.y + 8 }
+    : { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y };
+  const resolved = resolveCircleWorldCollision(world, targetPos.x, targetPos.y, PLAYER_RADIUS);
+
+  world.sealedBossId = null;
+  world.sealedGateProgress = 0;
+  if (wasReplay) {
+    state.defeatedBosses = [...snap.defeatedBosses];
+    state.unlockedPassages = [...snap.unlockedPassages];
+    world.unlockedPassages = [...snap.unlockedPassages];
+    state.discoveredLoreIds = [...snap.discoveredLoreIds];
+    state.deaths = snap.deaths;
+    state.elapsedRunTime = snap.elapsedSeconds;
+    state.lastCheckpoint = { ...snap.lastCheckpoint };
+  } else {
+    state.deaths = 0;
+    state.elapsedRunTime = 0;
+    state.lastCheckpoint = { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y };
+  }
+
+  state.player.x = resolved.x;
+  state.player.y = resolved.y;
+  state.player.vx = 0;
+  state.player.vy = 0;
+  state.player.hp = 1;
+  state.player.alive = true;
+  state.player.animState = 'idle';
+  state.player.aimAngle = -Math.PI / 2;
+  state.player.facingX = 0;
+  state.player.facingY = -1;
+  state.player.rollTimer = 0;
+  state.player.rollCooldown = 0;
+  state.player.rollBuffer = 0;
+  state.player.invulnTimer = 0.45;
+  state.player.drawCharge = 0;
+  state.player.trailGhosts = [];
+  state.player.scarfPoints = Array.from({ length: 4 }, (_, i) => ({
+    x: resolved.x,
+    y: resolved.y + i * 3,
+  }));
+
+  state.arrow.state = 'held';
+  state.arrow.x = resolved.x;
+  state.arrow.y = resolved.y;
+  state.arrow.prevX = resolved.x;
+  state.arrow.prevY = resolved.y;
+  state.arrow.vx = 0;
+  state.arrow.vy = 0;
+  state.arrow.trail = [];
+  state.arrow.embeddedIn = undefined;
+  state.arrow.canHitOnReturn = true;
+  state.arrow.recallChimedBells = [];
+
+  state.hazards = [];
+  state.hitRings = [];
+  state.decals = [];
+  for (let i = 0; i < state.particles.length; i++) {
+    state.particles[i].active = false;
+  }
+
+  state.activeBossId = null;
+  state.interactBell = false;
+  state.currentBiome = 'sanctuary';
+  state.fadeAlpha = 0.72;
+  state.flashAlpha = 0;
+  state.shakeTrauma = 0;
+  state.ambientMotes = createAmbientMotes(SANCTUARY_CENTER.x, SANCTUARY_CENTER.y);
+  state.cameraX = SANCTUARY_CENTER.x;
+  state.cameraY = SANCTUARY_CENTER.y;
+  state.zoneBanner = {
+    biomeId: 'sanctuary',
+    ...BIOME_LABELS.sanctuary,
+    timer: 3.0,
+  };
+  state.screenState = 'playing';
+}
+
 export function startBossRush(
   state: GameState,
   world: WorldData,
@@ -814,6 +1028,19 @@ export function resetFullRun(state: GameState, world: WorldData): GameState {
 
 export function killPlayer(state: GameState, sourceBossId?: BossId): void {
   if (!state.player.alive) return;
+  // Tutorial combat uses a non-lethal safety shield so new players learn dodging without Game Over interruptions
+  if (state.tutorial.active) {
+    if (state.player.invulnTimer > 0) return;
+    state.player.invulnTimer = 1.25;
+    state.tutorial.hitFeedbackTimer = 2.4;
+    state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.42);
+    state.flashAlpha = 0.34;
+    state.flashColor = '#e05a68';
+    state.soundQueue.push({ type: 'arrow_deflect', intensity: 0.9 });
+    spawnHitRing(state, state.player.x, state.player.y, 26, '#ff9aa6', 0.36, 1.8);
+    spawnParticles(state, state.player.x, state.player.y, 12, '#ffe599', 25, 85, 0.45, 2, true);
+    return;
+  }
   state.player.hp = 0;
   state.player.alive = false;
   state.player.animState = 'dead';
@@ -938,7 +1165,7 @@ export function stepGameState(
         state.bossRush.stageElapsedSeconds += dt;
       }
     }
-  } else if (!state.loreOverlay && !state.rematchBossId && !state.bossRush.inTemple) {
+  } else if (!state.loreOverlay && !state.rematchBossId && !state.bossRush.inTemple && !state.tutorial.active) {
     state.elapsedRunTime += dt;
   }
 
@@ -1030,14 +1257,18 @@ export function stepGameState(
     }
   }
 
+  if (state.tutorial.active) {
+    stepCombatTutorial(state, world, dt);
+  }
+
   stepHazards(state, dt);
 
-  const aimOffsetX = input.touchAimActive
+  const aimOffsetX = input.stickAimActive
     ? clamp(Math.cos(state.player.aimAngle) * 16, -20, 20)
     : input.hasMouseMoved
       ? clamp((input.mouseWorldX - state.player.x) * 0.12, -26, 26)
       : 0;
-  const aimOffsetY = input.touchAimActive
+  const aimOffsetY = input.stickAimActive
     ? clamp(Math.sin(state.player.aimAngle) * 12, -14, 14)
     : input.hasMouseMoved
       ? clamp((input.mouseWorldY - state.player.y) * 0.12, -18, 18)
@@ -1045,7 +1276,10 @@ export function stepGameState(
   let camTargetX = state.player.x + aimOffsetX;
   let camTargetY = state.player.y + aimOffsetY;
 
-  if (state.activeBossId) {
+  if (state.tutorial.active && state.tutorial.sentinel.alive) {
+    camTargetX = state.player.x * 0.6 + state.tutorial.sentinel.x * 0.4;
+    camTargetY = state.player.y * 0.54 + state.tutorial.sentinel.y * 0.46 - 12;
+  } else if (state.activeBossId) {
     const boss = state.bosses[state.activeBossId];
     if (!boss.defeated) {
       camTargetX = state.player.x * 0.62 + boss.x * 0.38;
@@ -1063,20 +1297,6 @@ export function stepGameState(
     if (m.y < state.cameraY - 170) m.y += 340;
     if (m.y > state.cameraY + 170) m.y -= 340;
   }
-}
-
-/**
- * Resolves the manual touch-draw aim angle: uses an explicit drag angle when provided,
- * otherwise preserves the player's current manual facing/aim angle with zero auto-aim.
- */
-export function resolveManualTouchDrawAngle(
-  currentAimAngle: number,
-  explicitAngleRad?: number
-): number {
-  if (typeof explicitAngleRad === 'number' && Number.isFinite(explicitAngleRad)) {
-    return explicitAngleRad;
-  }
-  return currentAimAngle;
 }
 
 function stepPlayer(state: GameState, world: WorldData, input: InputState, dt: number): void {
@@ -1112,13 +1332,13 @@ function stepPlayer(state: GameState, world: WorldData, input: InputState, dt: n
   }
   const moveDir = { x: moveX, y: moveY };
 
-  const hasTouchAim =
-    (input.touchAimActive || input.shootJustReleased) &&
-    typeof input.touchAimAngle === 'number' &&
-    Number.isFinite(input.touchAimAngle);
+  const hasStickAim =
+    (input.stickAimActive || input.shootJustReleased) &&
+    typeof input.stickAimAngle === 'number' &&
+    Number.isFinite(input.stickAimAngle);
 
-  if (hasTouchAim) {
-    p.aimAngle = input.touchAimAngle!;
+  if (hasStickAim) {
+    p.aimAngle = input.stickAimAngle!;
   } else if (input.hasMouseMoved) {
     const dx = input.mouseWorldX - p.x;
     const dy = input.mouseWorldY - p.y;
@@ -1166,6 +1386,10 @@ function stepPlayer(state: GameState, world: WorldData, input: InputState, dt: n
     state.soundQueue.push({ type: 'roll', intensity: 1 });
     spawnParticles(state, p.x, p.y + 4, 8, '#a6bab2', 20, 56, 0.36, 2, false);
     spawnHitRing(state, p.x, p.y + 4, 15, '#c6d6cf', 0.24, 1.2);
+    if (state.tutorial.active && recordTutorialDodge(state.tutorial)) {
+      state.soundQueue.push({ type: 'lore_chime', intensity: 0.9 });
+      spawnHitRing(state, state.tutorial.sentinel.x, state.tutorial.sentinel.y, 34, '#ffe599', 0.45, 2.0);
+    }
   }
 
   if (p.rollTimer > 0) {
@@ -1233,8 +1457,12 @@ function stepPlayer(state: GameState, world: WorldData, input: InputState, dt: n
     curX = resolved.x;
     curY = resolved.y;
   }
+  const movedActual = Math.hypot(curX - p.x, curY - p.y);
   p.x = curX;
   p.y = curY;
+  if (state.tutorial.active && advanceTutorialMovement(state.tutorial, movedActual)) {
+    state.soundQueue.push({ type: 'lore_chime', intensity: 0.85 });
+  }
 
   p.scarfPoints[0].x = p.x - p.facingX * 2;
   p.scarfPoints[0].y = p.y - 4;
@@ -1387,6 +1615,23 @@ function stepArrow(state: GameState, world: WorldData, input: InputState, dt: nu
           spawnHitRing(state, prop.x, prop.y - 8, 28, '#ffe599', 0.42, 1.6);
           spawnParticles(state, prop.x, prop.y - 8, 14, '#fff1b8', 22, 85, 0.48, 2, true);
         }
+        return;
+      }
+    }
+
+    // Check Tutorial Awakening Sentinel hit (flying arrow)
+    if (state.tutorial.active && state.tutorial.sentinel.alive) {
+      const s = state.tutorial.sentinel;
+      const hitS = segmentCircleIntersect(a.prevX, a.prevY, nextX, nextY, s.x, s.y - 4, s.radius + 5);
+      if (hitS.hit) {
+        a.x = hitS.x;
+        a.y = hitS.y;
+        a.vx = 0;
+        a.vy = 0;
+        a.state = 'stuck';
+        a.stuckTimer = 0;
+        a.embeddedIn = 'tutorial_sentinel';
+        handleTutorialSentinelImpact(state, hitS.x, hitS.y, false);
         return;
       }
     }
@@ -1586,6 +1831,21 @@ function stepArrow(state: GameState, world: WorldData, input: InputState, dt: nu
       }
     }
 
+    // Recall arrow also strikes the Tutorial Awakening Sentinel when pulled through
+    if (
+      state.tutorial.active &&
+      state.tutorial.sentinel.alive &&
+      a.canHitOnReturn &&
+      (state.tutorial.step === 'combat' || state.tutorial.step === 'shoot')
+    ) {
+      const s = state.tutorial.sentinel;
+      const hitS = segmentCircleIntersect(a.x, a.y, nextX, nextY, s.x, s.y - 4, s.radius + 7);
+      if (hitS.hit) {
+        a.canHitOnReturn = false;
+        handleTutorialSentinelImpact(state, hitS.x, hitS.y, true);
+      }
+    }
+
     a.x = nextX;
     a.y = nextY;
 
@@ -1595,6 +1855,12 @@ function stepArrow(state: GameState, world: WorldData, input: InputState, dt: nu
       state.soundQueue.push({ type: 'arrow_catch', intensity: 1 });
       spawnParticles(state, p.x, p.y - 4, 8, '#ffe5a3', 20, 65, 0.3, 2, true);
       spawnHitRing(state, p.x, p.y - 2, 14, '#ffe5a3', 0.2, 1.1);
+      if (state.tutorial.active && recordTutorialRecallComplete(state.tutorial)) {
+        state.soundQueue.push({ type: 'boss_roar', intensity: 0.78 });
+        state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.35);
+        spawnHitRing(state, state.tutorial.sentinel.x, state.tutorial.sentinel.y, 44, '#ffe599', 0.55, 2.2);
+        spawnParticles(state, state.tutorial.sentinel.x, state.tutorial.sentinel.y - 6, 18, '#ffe599', 30, 110, 0.55, 2, true);
+      }
     }
   }
 }
@@ -1677,6 +1943,7 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
 
   let nearJournal = false;
   let nearBossRush = false;
+  let nearBellProp: Prop | null = null;
   let closest: Prop | null = null;
   let bestDist = 34;
   for (let i = 0; i < world.props.length; i++) {
@@ -1697,6 +1964,18 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
       }
       continue;
     }
+    if (
+      prop.kind === 'resonance_bell' &&
+      prop.y < 140 * TILE_SIZE &&
+      !state.activeBossId &&
+      !state.tutorial.active &&
+      !state.bossRush.inTemple
+    ) {
+      if (dist(p.x, p.y, prop.x, prop.y) < 40) {
+        nearBellProp = prop;
+      }
+      continue;
+    }
     if (!prop.loreText) continue;
     const d = dist(p.x, p.y, prop.x, prop.y);
     if (d < bestDist) {
@@ -1706,6 +1985,7 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
   }
   state.interactJournal = nearJournal;
   state.interactBossRush = nearBossRush;
+  state.interactBell = nearBellProp !== null;
   state.interactTarget = closest;
 
   let closestMemBoss: BossId | null = null;
@@ -1722,6 +2002,14 @@ function stepWorldTriggers(state: GameState, world: WorldData, input: InputState
   state.interactMemorialBossId = closestMemBoss;
 
   if (input.interactJustPressed && !state.activeBossId) {
+    if (nearBellProp) {
+      state.bellPulses[nearBellProp.id] = 1;
+      state.soundQueue.push({ type: 'bell_ring', intensity: 1.0 });
+      spawnHitRing(state, nearBellProp.x, nearBellProp.y - 8, 36, '#fff4cc', 0.45, 2.0);
+      spawnParticles(state, nearBellProp.x, nearBellProp.y - 8, 18, '#ffe599', 26, 95, 0.52, 2, true);
+      enterCombatTutorial(state, world, 'bell-replay');
+      return;
+    }
     if (nearBossRush) {
       state.bossRushModalOpen = true;
       state.loreOverlay = null;
@@ -1957,9 +2245,11 @@ function stepHazards(state: GameState, dt: number): void {
       if (h.kind === 'heat_beam' && h.sweepRate) {
         h.angle += h.sweepRate * dt;
       }
+      const hitDist = dist(p.x, p.y, h.x, h.y);
       if (
         vulnerable &&
         progress < 0.8 &&
+        hitDist + (PLAYER_RADIUS - 1) >= h.innerRadius &&
         circleInCone(p.x, p.y, PLAYER_RADIUS - 1, h.x, h.y, h.radius, h.angle, h.arcSpread)
       ) {
         killPlayer(state);
@@ -2029,20 +2319,22 @@ export function buildHudSnapshot(
         }
       : mutedOrMixer;
   const activeBoss = state.activeBossId ? state.bosses[state.activeBossId] : null;
-  const interactTargetKind: 'lore' | 'memorial' | 'throne' | 'journal' | 'boss_rush' | null =
-    state.screenState !== 'playing'
+  const interactTargetKind: 'lore' | 'memorial' | 'throne' | 'journal' | 'boss_rush' | 'bell' | null =
+    state.screenState !== 'playing' || state.tutorial.active
       ? null
       : state.interactThrone
         ? 'throne'
-        : state.interactBossRush
-          ? 'boss_rush'
-          : state.interactJournal
-            ? 'journal'
-            : state.interactMemorialBossId
-              ? 'memorial'
-              : state.interactTarget
-                ? 'lore'
-                : null;
+        : state.interactBell
+          ? 'bell'
+          : state.interactBossRush
+            ? 'boss_rush'
+            : state.interactJournal
+              ? 'journal'
+              : state.interactMemorialBossId
+                ? 'memorial'
+                : state.interactTarget
+                  ? 'lore'
+                  : null;
   return {
     screenState: state.screenState,
     arrowState: state.arrow.state,
@@ -2097,15 +2389,17 @@ export function buildHudSnapshot(
     interactPrompt:
       interactTargetKind === 'throne'
         ? '[E] Sit.'
-        : interactTargetKind === 'boss_rush'
-          ? '[E] Boss Rush'
-          : interactTargetKind === 'journal'
-            ? '[E] Journal'
-            : interactTargetKind === 'memorial'
-              ? '[E] Remember'
-              : interactTargetKind === 'lore'
-                ? '[E] Read'
-                : null,
+        : interactTargetKind === 'bell'
+          ? '[E] Ring Bell'
+          : interactTargetKind === 'boss_rush'
+            ? '[E] Boss Rush'
+            : interactTargetKind === 'journal'
+              ? '[E] Journal'
+              : interactTargetKind === 'memorial'
+                ? '[E] Remember'
+                : interactTargetKind === 'lore'
+                  ? '[E] Read'
+                  : null,
     interactTargetKind,
     loreOverlay: state.loreOverlay ? { ...state.loreOverlay } : null,
     memorialOverlay: state.memorialOverlay ? { ...state.memorialOverlay } : null,
@@ -2175,5 +2469,186 @@ export function buildHudSnapshot(
       : null,
     gamepadActive,
     isRematchActive: state.rematchBossId !== null,
+    tutorial: buildTutorialHudSummary(state.tutorial),
   };
+}
+
+function handleTutorialSentinelImpact(
+  state: GameState,
+  hitX: number,
+  hitY: number,
+  viaRecall: boolean
+): void {
+  const outcome = recordTutorialSentinelHit(state.tutorial);
+  const s = state.tutorial.sentinel;
+
+  if (outcome === 'advance_recall') {
+    state.hitstopTimer = 0.045;
+    state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.28);
+    state.soundQueue.push({ type: 'boss_hit', intensity: 0.72 });
+    spawnHitRing(state, hitX, hitY, 38, '#ffe599', 0.42, 2.0);
+    spawnParticles(state, hitX, hitY, 18, '#fff1b8', 30, 115, 0.48, 2, true);
+    return;
+  }
+
+  if (outcome === 'combat_damage') {
+    state.hitstopTimer = 0.06;
+    state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.44);
+    state.flashAlpha = 0.22;
+    state.flashColor = '#fff0b8';
+    state.soundQueue.push({ type: viaRecall ? 'boss_recall_hit' : 'boss_hit', intensity: 0.9 });
+    spawnHitRing(state, hitX, hitY, 46, '#ffe599', 0.48, 2.4);
+    spawnParticles(state, hitX, hitY, 24, '#ffe599', 35, 130, 0.55, 2, true);
+    return;
+  }
+
+  if (outcome === 'combat_defeat') {
+    state.hazards = [];
+    state.hitstopTimer = 0.09;
+    state.shakeTrauma = 0.82;
+    state.flashAlpha = 0.48;
+    state.flashColor = '#fff5d0';
+    state.soundQueue.push({ type: 'boss_die', intensity: 0.92 });
+    state.soundQueue.push({ type: 'seal_ignite', intensity: 1.0 });
+    spawnHitRing(state, s.x, s.y - 4, 72, '#ffe599', 0.68, 2.8);
+    spawnHitRing(state, s.x, s.y - 4, 44, '#ffffff', 0.5, 2.0);
+    spawnParticles(state, s.x, s.y - 4, 42, '#ffe599', 45, 165, 0.85, 2, true);
+    spawnParticles(state, s.x, s.y - 4, 22, '#e68c5c', 30, 120, 0.7, 2, true);
+    return;
+  }
+
+  // Hit before shoot/combat stage — gentle spark resonance so arrow feels tactile
+  state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.14);
+  state.soundQueue.push({ type: 'bell_ring', intensity: 0.65 });
+  spawnHitRing(state, hitX, hitY, 24, '#e6c373', 0.32, 1.4);
+  spawnParticles(state, hitX, hitY, 10, '#ffe599', 20, 75, 0.35, 2, true);
+}
+
+function stepCombatTutorial(state: GameState, world: WorldData, dt: number): void {
+  const tut = state.tutorial;
+  const s = tut.sentinel;
+  const p = state.player;
+
+  tut.hitFeedbackTimer = Math.max(0, tut.hitFeedbackTimer - dt);
+  tut.stepBannerTimer = Math.max(0, tut.stepBannerTimer - dt);
+  s.hitFlashTimer = Math.max(0, s.hitFlashTimer - dt);
+  s.pulseTimer += dt;
+  s.facingAngle = Math.atan2(p.y - s.y, p.x - s.x);
+
+  // Stage 2 (dodge): periodically emit a slow golden training shockwave ring to practice rolling
+  if (tut.step === 'dodge') {
+    tut.dodgePromptTimer -= dt;
+    if (tut.dodgePromptTimer <= 0) {
+      tut.dodgePromptTimer = 2.4;
+      state.soundQueue.push({ type: 'bell_ring', intensity: 0.7 });
+      state.hazards.push({
+        id: state.nextHazardId++,
+        kind: 'tide_ring',
+        x: s.x,
+        y: s.y,
+        vx: 0,
+        vy: 0,
+        radius: 20,
+        maxRadius: 155,
+        innerRadius: 12,
+        angle: 0,
+        arcSpread: 0,
+        telegraphTimer: 0.45,
+        telegraphDuration: 0.45,
+        activeTimer: 0,
+        activeDuration: 1.55,
+        phase: 'telegraph',
+        color: '#e6c373',
+        secondaryColor: '#fff1b8',
+        seed: Math.random(),
+      });
+    }
+    return;
+  }
+
+  // Stage 5 (combat): lively 2-attack Sentinel Construct pattern
+  if (tut.step === 'combat' && s.alive) {
+    // Gentle floating patrol around northern rune circle
+    const targetX = s.homeX + Math.sin(s.pulseTimer * 1.1) * 34;
+    const targetY = s.homeY + Math.cos(s.pulseTimer * 0.85) * 12;
+    s.x = damp(s.x, targetX, 3.2, dt);
+    s.y = damp(s.y, targetY, 3.2, dt);
+
+    // Contact protection
+    if (p.invulnTimer <= 0 && circlesOverlap(p.x, p.y, PLAYER_RADIUS, s.x, s.y, s.radius - 2)) {
+      killPlayer(state);
+    }
+
+    s.stateTimer -= dt;
+    if (s.stateTimer <= 0) {
+      if (s.attackIndex % 2 === 0) {
+        // Attack A: 3-orb golden-amber volley
+        const baseAngle = Math.atan2(p.y - s.y, p.x - s.x);
+        const spreads = [-0.34, 0, 0.34];
+        state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.72 });
+        spawnHitRing(state, s.x, s.y - 4, 30, '#ffb45c', 0.35, 1.5);
+        for (const offset of spreads) {
+          const ang = baseAngle + offset;
+          state.hazards.push({
+            id: state.nextHazardId++,
+            kind: 'spirit_orb',
+            x: s.x + Math.cos(ang) * 16,
+            y: s.y + Math.sin(ang) * 16,
+            vx: Math.cos(ang) * 96,
+            vy: Math.sin(ang) * 96,
+            radius: 6,
+            maxRadius: 6,
+            innerRadius: 0,
+            angle: ang,
+            arcSpread: 0,
+            telegraphTimer: 0.42,
+            telegraphDuration: 0.42,
+            activeTimer: 0,
+            activeDuration: 2.3,
+            phase: 'telegraph',
+            color: '#f2a84b',
+            secondaryColor: '#fff1b8',
+            seed: Math.random(),
+          });
+        }
+        s.state = 'telegraph_orb';
+        s.stateTimer = 2.35;
+      } else {
+        // Attack B: Telegraphed ground shockwave beneath player's feet
+        state.hazards.push({
+          id: state.nextHazardId++,
+          kind: 'cinder_ring',
+          x: p.x,
+          y: p.y,
+          vx: 0,
+          vy: 0,
+          radius: 12,
+          maxRadius: 34,
+          innerRadius: 0,
+          angle: 0,
+          arcSpread: 0,
+          telegraphTimer: 0.98,
+          telegraphDuration: 0.98,
+          activeTimer: 0,
+          activeDuration: 0.48,
+          phase: 'telegraph',
+          color: '#e68c5c',
+          secondaryColor: '#ffe599',
+          seed: Math.random(),
+        });
+        s.state = 'telegraph_slam';
+        s.stateTimer = 2.45;
+      }
+      s.attackIndex += 1;
+    }
+    return;
+  }
+
+  // Stage 6 (complete): brief victory celebration then enter Your Tomb!
+  if (tut.step === 'complete') {
+    tut.completeTimer -= dt;
+    if (tut.completeTimer <= 0) {
+      exitCombatTutorial(state, world, true);
+    }
+  }
 }

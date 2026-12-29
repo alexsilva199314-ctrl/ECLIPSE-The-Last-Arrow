@@ -119,7 +119,7 @@ export function BossRushModal({
             {/* Title */}
             <div className="text-center space-y-1.5">
               {bossRush.newRecord && (
-                <p className="font-mono-hud text-[10px] tracking-[0.26em] uppercase text-[#ffe082]">
+                <p className="font-mono-hud text-[0.625rem] tracking-[0.26em] uppercase text-[#ffe082]">
                   ★ {t.bossRush.newRecord} ★
                 </p>
               )}
@@ -136,13 +136,13 @@ export function BossRushModal({
             {/* Summary KPIs */}
             <div className="grid grid-cols-3 gap-2 border-t border-b border-[#e6c373]/22 py-3 text-center font-mono-hud">
               <div className="flex flex-col">
-                <span className="text-[10px] tracking-[0.16em] text-[#968d7d] uppercase">
+                <span className="text-[0.625rem] tracking-[0.16em] text-[#968d7d] uppercase">
                   {t.status.seals}
                 </span>
                 <span className="text-base sm:text-lg text-[#f7f0df]">12/12</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] tracking-[0.16em] text-[#968d7d] uppercase">
+                <span className="text-[0.625rem] tracking-[0.16em] text-[#968d7d] uppercase">
                   {t.ranking.totalTimeCol}
                 </span>
                 <span className="text-base sm:text-lg text-[#ffe082]" data-testid="boss-rush-total-time">
@@ -150,7 +150,7 @@ export function BossRushModal({
                 </span>
               </div>
               <div className="flex flex-col items-center">
-                <span className="text-[10px] tracking-[0.16em] text-[#968d7d] uppercase">
+                <span className="text-[0.625rem] tracking-[0.16em] text-[#968d7d] uppercase">
                   {t.status.deaths}
                 </span>
                 <span className="inline-flex items-center gap-1 text-base sm:text-lg text-[#f7f0df]">
@@ -167,7 +167,7 @@ export function BossRushModal({
 
             {/* Per-Boss Split Breakdown (all 12 bosses ordered #1 -> #12 by difficulty) */}
             <div className="space-y-2.5" data-testid="boss-rush-victory-splits">
-              <p className="font-mono-hud text-[10px] tracking-[0.2em] uppercase text-[#b8ae9b]">
+              <p className="font-mono-hud text-[0.625rem] tracking-[0.2em] uppercase text-[#b8ae9b]">
                 {t.ranking.bossSplitsLabel}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -180,7 +180,7 @@ export function BossRushModal({
                       className="flex items-center justify-between gap-2 border border-[#d6c39c]/20 bg-[#0e1320]/80 px-3 py-1.5 text-xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono-hud text-[10px] text-[#8f8778] w-5 shrink-0">
+                        <span className="font-mono-hud text-[0.625rem] text-[#8f8778] w-5 shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                         <span
@@ -211,19 +211,19 @@ export function BossRushModal({
                     type="button"
                     data-testid="boss-rush-view-ranking-btn"
                     onClick={() => onOpenBossRushRanking(submittedEntryId)}
-                    className="px-4 py-2 font-display text-[11px] tracking-[0.18em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/16 text-[#fff3cf] hover:bg-[#e6c373]/28 transition-colors cursor-pointer"
+                    className="px-4 py-2 font-display text-[0.6875rem] tracking-[0.18em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/16 text-[#fff3cf] hover:bg-[#e6c373]/28 transition-colors cursor-pointer"
                   >
                     {t.ranking.viewBossRushRanking}
                   </button>
                 </div>
               ) : (
                 <form onSubmit={handleSubmitBossRushRanking} className="space-y-2.5">
-                  <p className="text-[11px] text-[#a69d8c] leading-snug">
+                  <p className="text-[0.6875rem] text-[#a69d8c] leading-snug">
                     {t.ranking.anonymousNote}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <label className="flex flex-col gap-1 text-left">
-                      <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a69d8c]">
+                      <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#a69d8c]">
                         {t.ranking.nameLabel}
                       </span>
                       <input
@@ -236,7 +236,7 @@ export function BossRushModal({
                       />
                     </label>
                     <label className="flex flex-col gap-1 text-left">
-                      <span className="font-mono-hud text-[10px] tracking-[0.14em] uppercase text-[#a69d8c]">
+                      <span className="font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase text-[#a69d8c]">
                         {t.ranking.countryLabel}
                       </span>
                       <select
@@ -258,14 +258,14 @@ export function BossRushModal({
                       type="submit"
                       disabled={submitting}
                       data-testid="boss-rush-submit-ranking-btn"
-                      className="px-4 py-2 font-display text-[11px] tracking-[0.18em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/18 text-[#fff4d6] hover:bg-[#e6c373]/30 disabled:opacity-50 transition-colors cursor-pointer"
+                      className="px-4 py-2 font-display text-[0.6875rem] tracking-[0.18em] uppercase border border-[#e6c373]/80 bg-[#e6c373]/18 text-[#fff4d6] hover:bg-[#e6c373]/30 disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       {submitting ? t.ranking.submitting : t.ranking.submitButton}
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenBossRushRanking()}
-                      className="px-3.5 py-2 font-mono-hud text-[10px] tracking-[0.14em] uppercase border border-[#d6c39c]/32 text-[#d6cbb8] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer"
+                      className="px-3.5 py-2 font-mono-hud text-[0.625rem] tracking-[0.14em] uppercase border border-[#d6c39c]/32 text-[#d6cbb8] hover:border-[#e6c373] hover:text-[#fff3cf] transition-colors cursor-pointer"
                     >
                       {t.ranking.viewBossRushRanking}
                     </button>
@@ -325,12 +325,12 @@ export function BossRushModal({
           >
             {t.bossRush.title}
           </h2>
-          <p className="text-xs sm:text-sm [@media(max-height:460px)]:text-[11px] italic text-[#c4b8a6]">
+          <p className="text-xs sm:text-sm [@media(max-height:460px)]:text-[0.6875rem] italic text-[#c4b8a6]">
             {t.bossRush.subtitle}
           </p>
         </div>
 
-        <div className="border-t border-b border-[#d6c39c]/18 py-3.5 [@media(max-height:460px)]:py-2 space-y-2 [@media(max-height:460px)]:space-y-1 text-left text-xs [@media(max-height:460px)]:text-[11px] text-[#e0d6c3]">
+        <div className="border-t border-b border-[#d6c39c]/18 py-3.5 [@media(max-height:460px)]:py-2 space-y-2 [@media(max-height:460px)]:space-y-1 text-left text-xs [@media(max-height:460px)]:text-[0.6875rem] text-[#e0d6c3]">
           <div className="flex items-start gap-2">
             <span className="text-[#ff8f5e] shrink-0">◆</span>
             <span>{t.bossRush.difficultyOrderNote}</span>
@@ -371,7 +371,7 @@ export function BossRushModal({
             <button
               type="button"
               onClick={() => onOpenBossRushRanking()}
-              className="py-2 font-display text-[11px] tracking-[0.16em] uppercase border border-[#e6c373]/48 text-[#ecd8a4] hover:border-[#e6c373] hover:text-[#fff4d6] transition-colors cursor-pointer"
+              className="py-2 font-display text-[0.6875rem] tracking-[0.16em] uppercase border border-[#e6c373]/48 text-[#ecd8a4] hover:border-[#e6c373] hover:text-[#fff4d6] transition-colors cursor-pointer"
             >
               {t.menu.ranking}
             </button>
@@ -379,7 +379,7 @@ export function BossRushModal({
               type="button"
               data-testid="boss-rush-close-btn"
               onClick={onClose}
-              className="py-2 font-display text-[11px] tracking-[0.16em] uppercase border border-[#5a606c]/55 text-[#bdb4a2] hover:border-[#d6c39c]/70 hover:text-[#f5eedf] transition-colors cursor-pointer"
+              className="py-2 font-display text-[0.6875rem] tracking-[0.16em] uppercase border border-[#5a606c]/55 text-[#bdb4a2] hover:border-[#d6c39c]/70 hover:text-[#f5eedf] transition-colors cursor-pointer"
             >
               {t.ranking.close}
             </button>

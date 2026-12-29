@@ -141,7 +141,7 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
             type="button"
             data-testid="support-tab-kofi"
             onClick={() => setTab('kofi')}
-            className={`flex-1 py-2 px-3 font-display text-[11px] tracking-[0.14em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 py-2 px-3 font-display text-[0.6875rem] tracking-[0.14em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'kofi'
                 ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#fff3cc]'
                 : 'border-[#4a4f5c]/45 bg-[#0e131d] text-[#a8a090] hover:border-[#d6c39c]/60 hover:text-[#ece3d0]'
@@ -153,7 +153,7 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
             type="button"
             data-testid="support-tab-pix"
             onClick={() => setTab('pix')}
-            className={`flex-1 py-2 px-3 font-display text-[11px] tracking-[0.14em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 py-2 px-3 font-display text-[0.6875rem] tracking-[0.14em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'pix'
                 ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#fff3cc]'
                 : 'border-[#4a4f5c]/45 bg-[#0e131d] text-[#a8a090] hover:border-[#d6c39c]/60 hover:text-[#ece3d0]'
@@ -201,7 +201,7 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
                   type="button"
                   data-testid="support-copy-kofi-btn"
                   onClick={() => void handleCopy('kofi', CREATOR_KOFI_URL)}
-                  className="w-full py-2 px-4 font-mono-hud text-[11px] tracking-[0.14em] uppercase border border-[#d6c39c]/36 bg-[#101520] text-[#dfd6c3] hover:border-[#e6c373]/75 hover:text-[#fff3cc] transition-colors cursor-pointer"
+                  className="w-full py-2 px-4 font-mono-hud text-[0.6875rem] tracking-[0.14em] uppercase border border-[#d6c39c]/36 bg-[#101520] text-[#dfd6c3] hover:border-[#e6c373]/75 hover:text-[#fff3cc] transition-colors cursor-pointer"
                 >
                   {copiedKind === 'kofi' ? t.support.copied : t.support.copyKofiLink}
                 </button>
@@ -224,7 +224,7 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
                       key={preset === null ? 'free' : preset}
                       type="button"
                       onClick={() => setAmountBrl(preset)}
-                      className={`px-2.5 py-1.5 font-mono-hud text-[10.5px] tracking-[0.08em] border transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`px-2.5 py-1.5 font-mono-hud text-[0.6563rem] tracking-[0.08em] border transition-colors cursor-pointer whitespace-nowrap ${
                         active
                           ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#fff3cc]'
                           : 'border-[#5a606c]/55 bg-[#101520] text-[#b4ab98] hover:border-[#d6c39c]/65 hover:text-[#f2ead8]'
@@ -244,10 +244,10 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
                     alt="QR Code Pix"
                     referrerPolicy="no-referrer"
                     data-testid="support-pix-qr"
-                    className="w-[176px] h-[176px] block"
+                    className="w-[11rem] h-[11rem] block"
                   />
                 ) : (
-                  <div className="w-[176px] h-[176px] flex items-center justify-center text-xs text-[#1a202c]">
+                  <div className="w-[11rem] h-[11rem] flex items-center justify-center text-xs text-[#1a202c]">
                     Pix
                   </div>
                 )}
@@ -256,7 +256,7 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
               {/* Pix Key display */}
               <div className="w-full border border-[#d6c39c]/24 bg-[#101520]/88 px-3.5 py-2.5 flex items-center justify-between gap-2 text-left">
                 <div className="min-w-0">
-                  <p className="font-mono-hud text-[9.5px] tracking-[0.16em] uppercase text-[#a39a88]">
+                  <p className="font-mono-hud text-[0.5938rem] tracking-[0.16em] uppercase text-[#a39a88]">
                     {t.support.pixKeyLabel}
                   </p>
                   <p
@@ -270,7 +270,7 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
                   type="button"
                   data-testid="support-copy-pix-key-btn"
                   onClick={() => void handleCopy('pix-key', CREATOR_PIX_KEY)}
-                  className="px-3 py-1.5 font-display text-[10px] tracking-[0.14em] uppercase border border-[#e6c373]/75 bg-[#e6c373]/14 text-[#fff3cc] hover:bg-[#e6c373]/28 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-3 py-1.5 font-display text-[0.625rem] tracking-[0.14em] uppercase border border-[#e6c373]/75 bg-[#e6c373]/14 text-[#fff3cc] hover:bg-[#e6c373]/28 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {copiedKind === 'pix-key' ? t.support.copied : t.support.copyPixKey}
                 </button>
@@ -288,7 +288,7 @@ export function SupportModal({ t, locale, isCJK, onClose }: SupportModalProps) {
             </div>
           )}
 
-          <p className="text-[11px] text-center text-[#9d9584] border-t border-[#d6c39c]/16 pt-3">
+          <p className="text-[0.6875rem] text-center text-[#9d9584] border-t border-[#d6c39c]/16 pt-3">
             {t.support.thankYouNote}
           </p>
         </div>

@@ -9,54 +9,36 @@ import {
   rebindKeyboardAction,
   resetGamepadBindings,
   resetKeyboardBindings,
-  resetTouchLayout,
-  TOUCH_CONTROL_ORDER,
-  updateTouchControlPlacement,
   type ControlConfig,
   type GamepadAction,
   type KeyboardAction,
-  type TouchControlId,
 } from '../game/controls/ControlConfig';
 import type { Translations } from '../i18n';
 
-export type ControlsModalTab = 'keyboard' | 'gamepad' | 'touch';
+export type ControlsModalTab = 'keyboard' | 'gamepad';
 
 interface ControlsModalProps {
   t: Translations;
   isCJK: boolean;
-  isMobile: boolean;
-  isPortrait: boolean;
   config: ControlConfig;
-  touchControlsEnabled: boolean;
   initialTab?: ControlsModalTab;
   onChangeConfig: (next: ControlConfig) => void;
-  onToggleTouchControls: () => void;
-  onOpenTouchEditor: () => void;
   onClose: () => void;
 }
 
 export function ControlsModal({
   t,
   isCJK,
-  isMobile,
-  isPortrait,
   config,
-  touchControlsEnabled,
   initialTab,
   onChangeConfig,
-  onToggleTouchControls,
-  onOpenTouchEditor,
   onClose,
 }: ControlsModalProps) {
-  const [tab, setTab] = useState<ControlsModalTab>(
-    initialTab ?? (isMobile || touchControlsEnabled ? 'touch' : 'keyboard')
-  );
+  const [tab, setTab] = useState<ControlsModalTab>(initialTab ?? 'keyboard');
   const [listeningKeyboard, setListeningKeyboard] = useState<KeyboardAction | null>(null);
   const [listeningGamepad, setListeningGamepad] = useState<GamepadAction | null>(null);
   const [connectedGamepadName, setConnectedGamepadName] = useState<string | null>(null);
 
-  const orientation: 'portrait' | 'landscape' = isPortrait ? 'portrait' : 'landscape';
-  const touchLayout = config.touch[orientation];
   const prevGamepadButtonsRef = useRef<boolean[]>([]);
   const configRef = useRef(config);
   configRef.current = config;
@@ -186,10 +168,6 @@ export function ControlsModal({
     space: t.controlsConfig.spaceKey,
   };
 
-  const getTouchLabel = (id: TouchControlId): string => {
-    return t.controlsConfig.touchControls[id];
-  };
-
   return (
     <div
       data-testid="controls-modal"
@@ -231,7 +209,6 @@ export function ControlsModal({
             [
               { id: 'keyboard' as const, label: t.controlsConfig.tabKeyboard },
               { id: 'gamepad' as const, label: t.controlsConfig.tabGamepad },
-              { id: 'touch' as const, label: t.controlsConfig.tabTouch },
             ]
           ).map((item) => {
             const active = tab === item.id;
@@ -245,7 +222,7 @@ export function ControlsModal({
                   setListeningGamepad(null);
                   setTab(item.id);
                 }}
-                className={`flex-1 py-2 px-3 font-display text-[11px] sm:text-xs tracking-[0.16em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex-1 py-2 px-3 font-display text-[0.6875rem] sm:text-xs tracking-[0.16em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#fff3cc]'
                     : 'border-[#4a4f5c]/45 bg-[#0e131d] text-[#a8a090] hover:border-[#d6c39c]/60 hover:text-[#ece3d0]'
@@ -271,7 +248,7 @@ export function ControlsModal({
                     setListeningKeyboard(null);
                     onChangeConfig(resetKeyboardBindings(config));
                   }}
-                  className="px-2.5 py-1 font-mono-hud text-[10px] tracking-[0.12em] uppercase border border-[#6e737b]/55 text-[#d4cbb8] hover:border-[#e6c373]/75 hover:text-[#fff3cc] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-2.5 py-1 font-mono-hud text-[0.625rem] tracking-[0.12em] uppercase border border-[#6e737b]/55 text-[#d4cbb8] hover:border-[#e6c373]/75 hover:text-[#fff3cc] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {t.controlsConfig.resetDefaults}
                 </button>
@@ -298,7 +275,7 @@ export function ControlsModal({
                           type="button"
                           data-testid={`rebind-kb-${action}`}
                           onClick={() => setListeningKeyboard(isListening ? null : action)}
-                          className={`min-w-[86px] px-2.5 py-1.5 font-mono-hud text-[11px] tracking-[0.1em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`min-w-[5.375rem] px-2.5 py-1.5 font-mono-hud text-[0.6875rem] tracking-[0.1em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
                             isListening
                               ? 'border-[#ffe599] bg-[#2a2214] text-[#fff3c4]'
                               : 'border-[#d6c39c]/42 bg-[#0a0e16] text-[#f4ecdc] hover:border-[#e6c373]'
@@ -313,7 +290,7 @@ export function ControlsModal({
                             type="button"
                             data-cancel-rebind="true"
                             onClick={() => setListeningKeyboard(null)}
-                            className="px-2 py-1.5 font-mono-hud text-[10px] border border-[#6e737b]/55 text-[#b8b09e] hover:text-[#fff] cursor-pointer"
+                            className="px-2 py-1.5 font-mono-hud text-[0.625rem] border border-[#6e737b]/55 text-[#b8b09e] hover:text-[#fff] cursor-pointer"
                           >
                             ✕
                           </button>
@@ -331,7 +308,7 @@ export function ControlsModal({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 border border-[#d6c39c]/22 bg-[#101520]/75 px-3.5 py-2.5">
                 <div className="min-w-0">
-                  <p className="font-mono-hud text-[10px] tracking-[0.16em] uppercase text-[#a89f8d]">
+                  <p className="font-mono-hud text-[0.625rem] tracking-[0.16em] uppercase text-[#a89f8d]">
                     {t.controlsConfig.gamepadStatusLabel}
                   </p>
                   <p
@@ -352,7 +329,7 @@ export function ControlsModal({
                     setListeningGamepad(null);
                     onChangeConfig(resetGamepadBindings(config));
                   }}
-                  className="px-2.5 py-1 font-mono-hud text-[10px] tracking-[0.12em] uppercase border border-[#6e737b]/55 text-[#d4cbb8] hover:border-[#e6c373]/75 hover:text-[#fff3cc] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-2.5 py-1 font-mono-hud text-[0.625rem] tracking-[0.12em] uppercase border border-[#6e737b]/55 text-[#d4cbb8] hover:border-[#e6c373]/75 hover:text-[#fff3cc] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {t.controlsConfig.resetDefaults}
                 </button>
@@ -378,7 +355,7 @@ export function ControlsModal({
                         type="button"
                         data-testid={`rebind-gp-${action}`}
                         onClick={() => setListeningGamepad(isListening ? null : action)}
-                        className={`min-w-[96px] px-2.5 py-1.5 font-mono-hud text-[11px] tracking-[0.1em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`min-w-[6rem] px-2.5 py-1.5 font-mono-hud text-[0.6875rem] tracking-[0.1em] uppercase border transition-colors cursor-pointer whitespace-nowrap ${
                           isListening
                             ? 'border-[#ffe599] bg-[#2a2214] text-[#fff3c4]'
                             : 'border-[#d6c39c]/42 bg-[#0a0e16] text-[#f4ecdc] hover:border-[#e6c373]'
@@ -412,7 +389,7 @@ export function ControlsModal({
                     {t.controlsConfig.swapSticks}
                   </span>
                   <span
-                    className={`font-mono-hud text-[10px] tracking-[0.1em] uppercase px-2 py-0.5 border shrink-0 ${
+                    className={`font-mono-hud text-[0.625rem] tracking-[0.1em] uppercase px-2 py-0.5 border shrink-0 ${
                       config.gamepad.swapSticks
                         ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#ffe9a6]'
                         : 'border-[#5a606c]/55 bg-[#0a0e16] text-[#8d887e]'
@@ -425,7 +402,7 @@ export function ControlsModal({
                 <div className="flex flex-col justify-center gap-1 px-3.5 py-2 border border-[#d6c39c]/24 bg-[#101520]/85">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[#e8dfcd]">{t.controlsConfig.stickDeadzone}</span>
-                    <span className="font-mono-hud tabular-nums text-[11px] text-[#e6c373]">
+                    <span className="font-mono-hud tabular-nums text-[0.6875rem] text-[#e6c373]">
                       {Math.round(config.gamepad.deadzone * 100)}%
                     </span>
                   </div>
@@ -449,127 +426,6 @@ export function ControlsModal({
                     className="w-full h-1.5 accent-[#e6c373] bg-[#252b38] cursor-pointer"
                   />
                 </div>
-              </div>
-            </>
-          )}
-
-          {/* TOUCH LAYOUT TAB */}
-          {tab === 'touch' && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border border-[#e6c373]/38 bg-[#121723]/92 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-display text-xs tracking-[0.14em] uppercase text-[#f6eedb]">
-                    {t.controlsConfig.touchVisualEditorCardTitle}
-                  </p>
-                  <p className="text-xs text-[#b8af9c] mt-0.5">
-                    {t.controlsConfig.touchVisualEditorCardDesc}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  data-testid="open-touch-layout-editor-btn"
-                  onClick={onOpenTouchEditor}
-                  className="px-4 py-2.5 font-display text-xs tracking-[0.18em] uppercase border border-[#e6c373]/88 bg-[#e6c373]/20 text-[#fff4d0] hover:bg-[#e6c373]/34 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {t.controlsConfig.openTouchEditor}
-                </button>
-              </div>
-
-              {/* Quick Toggle + Opacity + Reset */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={touchControlsEnabled}
-                  data-testid="controls-toggle-touch-enabled"
-                  onClick={onToggleTouchControls}
-                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 border border-[#d6c39c]/24 bg-[#101520]/85 cursor-pointer hover:border-[#e6c373]/60 transition-colors"
-                >
-                  <span className="text-xs text-[#e8dfcd]">{t.menu.touchControls}</span>
-                  <span
-                    className={`font-mono-hud text-[10px] tracking-[0.1em] uppercase px-2 py-0.5 border shrink-0 ${
-                      touchControlsEnabled
-                        ? 'border-[#e6c373]/85 bg-[#e6c373]/18 text-[#ffe9a6]'
-                        : 'border-[#5a606c]/55 bg-[#0a0e16] text-[#8d887e]'
-                    }`}
-                  >
-                    {touchControlsEnabled ? t.menu.toggleOn : t.menu.toggleOff}
-                  </span>
-                </button>
-
-                <div className="flex flex-col justify-center gap-1 px-3.5 py-2 border border-[#d6c39c]/24 bg-[#101520]/85">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#e8dfcd]">{t.controlsConfig.opacityLabel}</span>
-                    <span className="font-mono-hud tabular-nums text-[11px] text-[#e6c373]">
-                      {Math.round(config.touch.opacity * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={45}
-                    max={100}
-                    step={5}
-                    aria-label={t.controlsConfig.opacityLabel}
-                    value={Math.round(config.touch.opacity * 100)}
-                    onChange={(e) =>
-                      onChangeConfig({
-                        ...config,
-                        touch: { ...config.touch, opacity: Number(e.target.value) / 100 },
-                      })
-                    }
-                    className="w-full h-1.5 accent-[#e6c373] bg-[#252b38] cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              {/* Individual Scale Quick Sliders */}
-              <div className="flex items-center justify-between pt-1">
-                <span className="font-mono-hud text-[10px] tracking-[0.18em] uppercase text-[#a89f8d]">
-                  {t.controlsConfig.touchScaleSummary} ({isPortrait ? t.controlsConfig.orientationPortrait : t.controlsConfig.orientationLandscape})
-                </span>
-                <button
-                  type="button"
-                  data-testid="controls-reset-touch"
-                  onClick={() => onChangeConfig(resetTouchLayout(config, orientation))}
-                  className="px-2.5 py-1 font-mono-hud text-[10px] tracking-[0.12em] uppercase border border-[#6e737b]/55 text-[#d4cbb8] hover:border-[#e6c373]/75 hover:text-[#fff3cc] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {t.controlsConfig.resetDefaults}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {TOUCH_CONTROL_ORDER.map((id) => {
-                  const placement = touchLayout[id];
-                  return (
-                    <div
-                      key={id}
-                      className="flex flex-col gap-1 px-3 py-2 border border-[#d6c39c]/22 bg-[#101520]/85"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#e8dfcd]">{getTouchLabel(id)}</span>
-                        <span className="font-mono-hud tabular-nums text-[10.5px] text-[#e6c373]">
-                          {Math.round(placement.scale * 100)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={70}
-                        max={150}
-                        step={5}
-                        aria-label={`${getTouchLabel(id)} ${t.controlsConfig.sizeLabel}`}
-                        value={Math.round(placement.scale * 100)}
-                        onChange={(e) =>
-                          onChangeConfig(
-                            updateTouchControlPlacement(config, orientation, id, {
-                              scale: Number(e.target.value) / 100,
-                            })
-                          )
-                        }
-                        className="w-full h-1.5 accent-[#e6c373] bg-[#252b38] cursor-pointer"
-                      />
-                    </div>
-                  );
-                })}
               </div>
             </>
           )}

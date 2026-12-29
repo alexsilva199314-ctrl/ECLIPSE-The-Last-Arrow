@@ -856,15 +856,15 @@ function stepGuardian(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 18,
-        maxRadius: 155,
+        maxRadius: 148,
         innerRadius: 4,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0,
-        telegraphDuration: 0,
+        telegraphTimer: 0.34,
+        telegraphDuration: 0.34,
         activeTimer: 0,
-        activeDuration: 1.05,
-        phase: 'active',
+        activeDuration: 1.25,
+        phase: 'telegraph',
         color: '#62e0f5',
         secondaryColor: '#a6bac0',
       });
@@ -881,25 +881,25 @@ function stepGuardian(state: GameState, boss: BossEntity, dt: number): void {
     boss.rightArm.y += (boss.y - 34 - boss.rightArm.y) * Math.min(1, dt * 6);
     if (boss.stateTimer <= 0) {
       boss.state = 'recover';
-      boss.stateTimer = 1.95;
+      boss.stateTimer = 2.05;
       boss.weakExposed = true;
       state.soundQueue.push({ type: 'boss_roar', intensity: 0.65 });
       const baseAngle = Math.atan2(py - boss.y, px - boss.x);
       for (let i = 0; i < 5; i++) {
-        const a = baseAngle + (i - 2) * 0.24;
+        const a = baseAngle + (i - 2) * 0.26;
         addHazard(state, {
           kind: 'rock',
           x: boss.x + Math.cos(a) * 28,
           y: boss.y + Math.sin(a) * 28,
-          vx: Math.cos(a) * 165,
-          vy: Math.sin(a) * 165,
+          vx: Math.cos(a) * 150,
+          vy: Math.sin(a) * 150,
           radius: 9,
           maxRadius: 9,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          telegraphTimer: 0.2,
-          telegraphDuration: 0.2,
+          telegraphTimer: 0.28,
+          telegraphDuration: 0.28,
           activeTimer: 0,
           activeDuration: 2.2,
           phase: 'telegraph',
@@ -930,15 +930,15 @@ function stepGuardian(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 26,
-        maxRadius: 230,
+        maxRadius: 215,
         innerRadius: 12,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0,
-        telegraphDuration: 0,
+        telegraphTimer: 0.34,
+        telegraphDuration: 0.34,
         activeTimer: 0,
-        activeDuration: 1.35,
-        phase: 'active',
+        activeDuration: 1.55,
+        phase: 'telegraph',
         color: '#62e0f5',
         secondaryColor: '#ffe28a',
       });
@@ -988,12 +988,12 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
       if (cycle === 0) {
         // Summoned stone pillars around player (kept clear of the boss's own chest)
         boss.state = 'pillars_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
-        const count = boss.phase >= 2 ? 5 : 3;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.66 / tempo);
+        const count = boss.phase >= 2 ? 6 : 4;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2 + boss.animTime;
-          let sx = clamp(px + (i === 0 ? 0 : Math.cos(a) * 68), arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48);
-          let sy = clamp(py + (i === 0 ? 0 : Math.sin(a) * 62), arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 42);
+          let sx = clamp(px + (i === 0 ? 0 : Math.cos(a) * 64), arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48);
+          let sy = clamp(py + (i === 0 ? 0 : Math.sin(a) * 58), arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 42);
           if (dist(sx, sy, boss.x, boss.y) < 68) {
             const away = normalize(sx - boss.x, sy - boss.y);
             const dirX = away.x === 0 && away.y === 0 ? Math.cos(a) : away.x;
@@ -1012,8 +1012,8 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.65 + i * 0.1,
-            telegraphDuration: 0.65 + i * 0.1,
+            telegraphTimer: 0.56 + i * 0.08,
+            telegraphDuration: 0.56 + i * 0.08,
             activeTimer: 0,
             activeDuration: 2.0,
             phase: 'telegraph',
@@ -1025,7 +1025,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
       } else if (cycle === 1) {
         // Twin seismic limb slams with clear ground impact telegraphs
         boss.state = 'dual_slam_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.78 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
         boss.targetX = clamp(px, arena.bounds.x + 70, arena.bounds.x + arena.bounds.w - 70);
         boss.targetY = clamp(py, arena.bounds.y + 64, arena.bounds.y + arena.bounds.h - 44);
         for (const ox of [-36, 36]) {
@@ -1036,7 +1036,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
             vx: 0,
             vy: 0,
             radius: 8,
-            maxRadius: 30,
+            maxRadius: 32,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
@@ -1052,7 +1052,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
       } else {
         // Protective barrier shatter -> wide mineral heart exposure
         boss.state = 'seismic_wave_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.76 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.7 / tempo);
         boss.shieldActive = true;
       }
     }
@@ -1061,9 +1061,39 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'boss_slam', intensity: 0.85 });
       state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.45);
-      boss.state = 'recover';
-      boss.stateTimer = 1.75;
-      boss.weakExposed = true;
+      if (boss.phase >= 2) {
+        // Phase 2 keeps mineral shell closed after pillar summon and fires a quick 3-rock pressure volley
+        const baseA = Math.atan2(py - boss.y, px - boss.x);
+        for (let i = 0; i < 3; i++) {
+          const a = baseA + (i - 1) * 0.22;
+          addHazard(state, {
+            kind: 'rock',
+            x: boss.x + Math.cos(a) * 26,
+            y: boss.y + Math.sin(a) * 26,
+            vx: Math.cos(a) * 196 * tempo,
+            vy: Math.sin(a) * 196 * tempo,
+            radius: 9,
+            maxRadius: 9,
+            innerRadius: 0,
+            angle: a,
+            arcSpread: 0,
+            telegraphTimer: 0.24,
+            telegraphDuration: 0.24,
+            activeTimer: 0,
+            activeDuration: 2.1,
+            phase: 'telegraph',
+            color: '#9c866e',
+            secondaryColor: '#f0ca68',
+          });
+        }
+        boss.weakExposed = false;
+        boss.state = 'idle';
+        boss.cooldownTimer = 0.36 / tempo;
+      } else {
+        boss.state = 'recover';
+        boss.stateTimer = 1.5;
+        boss.weakExposed = true;
+      }
     }
   } else if (boss.state === 'dual_slam_windup') {
     boss.stateTimer -= dt;
@@ -1084,20 +1114,43 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 18,
-        maxRadius: 175,
+        maxRadius: 192,
         innerRadius: 6,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0.34,
-        telegraphDuration: 0.34,
+        telegraphTimer: 0.3,
+        telegraphDuration: 0.3,
         activeTimer: 0,
-        activeDuration: 1.38,
+        activeDuration: 1.18,
         phase: 'telegraph',
         color: '#e0ad48',
         secondaryColor: '#fff1bf',
       });
+      if (boss.phase >= 2) {
+        for (const ox of [-58, 58]) {
+          addHazard(state, {
+            kind: 'shockwave',
+            x: clamp(px + ox, arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52),
+            y: clamp(py, arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 44),
+            vx: 0,
+            vy: 0,
+            radius: 8,
+            maxRadius: 32,
+            innerRadius: 0,
+            angle: 0,
+            arcSpread: Math.PI * 2,
+            telegraphTimer: 0.5,
+            telegraphDuration: 0.5,
+            activeTimer: 0,
+            activeDuration: 0.28,
+            phase: 'telegraph',
+            color: '#e0ad48',
+            secondaryColor: '#fff1bf',
+          });
+        }
+      }
       boss.state = 'recover';
-      boss.stateTimer = 2.05;
+      boss.stateTimer = boss.phase >= 2 ? 1.32 : 1.55;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'seismic_wave_windup') {
@@ -1105,23 +1158,23 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.stateTimer <= 0) {
       boss.shieldActive = false;
       state.soundQueue.push({ type: 'boss_roar', intensity: 0.9 });
-      const count = boss.phase >= 2 ? 7 : 5;
+      const count = boss.phase >= 2 ? 9 : 6;
       const baseA = Math.atan2(py - boss.y, px - boss.x);
       for (let i = 0; i < count; i++) {
-        const a = baseA + (i - (count - 1) / 2) * 0.22;
+        const a = baseA + (i - (count - 1) / 2) * 0.2;
         addHazard(state, {
           kind: 'rock',
           x: boss.x + Math.cos(a) * 26,
           y: boss.y + Math.sin(a) * 26,
-          vx: Math.cos(a) * 185 * tempo,
-          vy: Math.sin(a) * 185 * tempo,
+          vx: Math.cos(a) * 204 * tempo,
+          vy: Math.sin(a) * 204 * tempo,
           radius: 9,
           maxRadius: 9,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          telegraphTimer: 0.16,
-          telegraphDuration: 0.16,
+          telegraphTimer: 0.24,
+          telegraphDuration: 0.24,
           activeTimer: 0,
           activeDuration: 2.2,
           phase: 'telegraph',
@@ -1130,7 +1183,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
         });
       }
       boss.state = 'recover';
-      boss.stateTimer = 2.15;
+      boss.stateTimer = boss.phase >= 2 ? 1.35 : 1.58;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {
@@ -1139,7 +1192,7 @@ function stepMatriarch(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.stateTimer <= 0) {
       boss.weakExposed = false;
       boss.state = 'idle';
-      boss.cooldownTimer = 0.72 / tempo;
+      boss.cooldownTimer = 0.58 / tempo;
     }
   }
 }
@@ -1149,8 +1202,8 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
   const py = state.player.y;
   const arena = ARENAS.worldroot;
   const tempo = BossDifficultyManager.getPhaseTempoMultiplier('worldroot', boss.phase);
-  const recoverTime = boss.phase >= 3 ? 1.28 : boss.phase === 2 ? 1.38 : 1.48;
-  const requiredChain = boss.phase >= 3 ? 2 : 1;
+  const recoverTime = boss.phase >= 3 ? 1.36 : boss.phase === 2 ? 1.44 : 1.52;
+  const requiredChain = 1;
 
   if (boss.state === 'idle') {
     const desiredX = clamp(px, arena.center.x - 120, arena.center.x + 120);
@@ -1336,15 +1389,15 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 26,
-        maxRadius: 270,
+        maxRadius: 265,
         innerRadius: 12,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0,
-        telegraphDuration: 0,
+        telegraphTimer: 0.32,
+        telegraphDuration: 0.32,
         activeTimer: 0,
-        activeDuration: 1.35,
-        phase: 'active',
+        activeDuration: 1.45,
+        phase: 'telegraph',
         color: '#f0ca68',
         secondaryColor: '#fff5d1',
       });
@@ -1357,14 +1410,14 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
           vx: 0,
           vy: 0,
           radius: 26,
-          maxRadius: 275,
+          maxRadius: 270,
           innerRadius: 12,
           angle: 0,
           arcSpread: Math.PI * 2,
-          telegraphTimer: 0.48,
-          telegraphDuration: 0.48,
+          telegraphTimer: 0.78,
+          telegraphDuration: 0.78,
           activeTimer: 0,
-          activeDuration: 1.3,
+          activeDuration: 1.4,
           phase: 'telegraph',
           color: '#d9a441',
           secondaryColor: '#fff5d1',
@@ -1377,15 +1430,15 @@ function stepWorldroot(state: GameState, boss: BossEntity, dt: number): void {
           kind: 'rock',
           x: boss.x + Math.cos(a) * 28,
           y: boss.y + Math.sin(a) * 28,
-          vx: Math.cos(a) * 175 * tempo,
-          vy: Math.sin(a) * 175 * tempo,
+          vx: Math.cos(a) * 168 * tempo,
+          vy: Math.sin(a) * 168 * tempo,
           radius: 9,
           maxRadius: 9,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          telegraphTimer: 0.42,
-          telegraphDuration: 0.42,
+          telegraphTimer: 0.44,
+          telegraphDuration: 0.44,
           activeTimer: 0,
           activeDuration: 2.3,
           phase: 'telegraph',
@@ -1435,7 +1488,7 @@ function stepStag(state: GameState, boss: BossEntity, dt: number): void {
       const cycle = boss.attackIndex++ % 3;
       if (cycle === 0 || cycle === 2) {
         boss.state = 'charge_windup';
-        boss.stateTimer = 0.68;
+        boss.stateTimer = 0.66;
         const dir = normalize(px - boss.x, py - boss.y);
         boss.chargeDirX = dir.x;
         boss.chargeDirY = dir.y;
@@ -1450,14 +1503,14 @@ function stepStag(state: GameState, boss: BossEntity, dt: number): void {
     }
   } else if (boss.state === 'charge_windup') {
     boss.stateTimer -= dt;
-    if (boss.stateTimer > 0.36) {
+    if (boss.stateTimer > 0.34) {
       const dir = normalize(px - boss.x, py - boss.y);
       boss.chargeDirX = dir.x;
       boss.chargeDirY = dir.y;
       boss.angle = Math.atan2(dir.y, dir.x);
       boss.facing = dir.x >= 0 ? 1 : -1;
     }
-    const progress = 1 - boss.stateTimer / 0.68;
+    const progress = 1 - boss.stateTimer / 0.66;
     boss.telegraphLine = { x1: boss.x, y1: boss.y, x2: boss.x + boss.chargeDirX * 260, y2: boss.y + boss.chargeDirY * 260, progress };
     if (boss.stateTimer <= 0) {
       boss.state = 'charging';
@@ -1489,15 +1542,15 @@ function stepStag(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 16,
-        maxRadius: 105,
+        maxRadius: 96,
         innerRadius: 4,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0,
-        telegraphDuration: 0,
+        telegraphTimer: 0.32,
+        telegraphDuration: 0.32,
         activeTimer: 0,
-        activeDuration: 0.8,
-        phase: 'active',
+        activeDuration: 0.9,
+        phase: 'telegraph',
         color: '#76e6c1',
       });
     } else if (boss.stateTimer <= 0) {
@@ -1517,21 +1570,21 @@ function stepStag(state: GameState, boss: BossEntity, dt: number): void {
     boss.weakExposed = true;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.7 });
-      for (let i = 0; i < 8; i++) {
-        const a = toPlayer + (i / 8) * Math.PI * 2;
+      for (let i = 0; i < 10; i++) {
+        const a = toPlayer + (i / 10) * Math.PI * 2;
         addHazard(state, {
           kind: 'spirit_orb',
           x: boss.x + Math.cos(a) * 18,
           y: boss.y + Math.sin(a) * 18,
-          vx: Math.cos(a) * 115,
-          vy: Math.sin(a) * 115,
+          vx: Math.cos(a) * 126,
+          vy: Math.sin(a) * 126,
           radius: 7,
           maxRadius: 7,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          telegraphTimer: 0.12,
-          telegraphDuration: 0.12,
+          telegraphTimer: 0.22,
+          telegraphDuration: 0.22,
           activeTimer: 0,
           activeDuration: 2.8,
           phase: 'telegraph',
@@ -1567,59 +1620,59 @@ function stepChoir(state: GameState, boss: BossEntity, dt: number): void {
       if (cycle === 0) {
         // Expanding thorn formations + root traps around player
         boss.state = 'thorn_cast';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.68 / tempo);
-        const count = boss.phase >= 2 ? 5 : 3;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / tempo);
+        const count = boss.phase >= 2 ? 6 : 4;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2 + boss.animTime;
           addHazard(state, {
             kind: 'thorn_bloom',
-            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 66), arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48),
-            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 66), arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48),
+            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 62), arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48),
+            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 62), arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48),
             vx: 0,
             vy: 0,
-            radius: 24,
-            maxRadius: 28,
+            radius: 26,
+            maxRadius: 30,
             innerRadius: 0,
             angle: a,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.58 + i * 0.1,
-            telegraphDuration: 0.58 + i * 0.1,
+            telegraphTimer: 0.5 + i * 0.08,
+            telegraphDuration: 0.5 + i * 0.08,
             activeTimer: 0,
-            activeDuration: 1.0,
+            activeDuration: 1.05,
             phase: 'telegraph',
             color: '#e86f88',
             secondaryColor: '#3f8c56',
           });
         }
       } else if (cycle === 1) {
-        // Flower petal projectile rings
+        // Flower petal projectile rings (blossom remains shielded during cast, opens during recovery)
         boss.state = 'petal_bloom';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / tempo);
-        boss.weakExposed = true; // Central blossom opens to sing!
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.58 / tempo);
+        boss.weakExposed = false;
       } else {
         // Rapid multi-directional whip strikes
         boss.state = 'whip_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.65 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.6 / tempo);
         const baseA = Math.atan2(py - boss.y, px - boss.x);
-        const rays = boss.phase >= 2 ? 4 : 3;
+        const rays = boss.phase >= 2 ? 5 : 4;
         for (let r = 0; r < rays; r++) {
-          const a = baseA + (r - (rays - 1) / 2) * 0.52;
-          for (let seg = 1; seg <= 3; seg++) {
+          const a = baseA + (r - (rays - 1) / 2) * 0.44;
+          for (let seg = 1; seg <= 4; seg++) {
             addHazard(state, {
               kind: 'root_spike',
-              x: clamp(boss.x + Math.cos(a) * (36 + seg * 38), arena.bounds.x + 36, arena.bounds.x + arena.bounds.w - 36),
-              y: clamp(boss.y + Math.sin(a) * (36 + seg * 38), arena.bounds.y + 36, arena.bounds.y + arena.bounds.h - 36),
+              x: clamp(boss.x + Math.cos(a) * (32 + seg * 34), arena.bounds.x + 36, arena.bounds.x + arena.bounds.w - 36),
+              y: clamp(boss.y + Math.sin(a) * (32 + seg * 34), arena.bounds.y + 36, arena.bounds.y + arena.bounds.h - 36),
               vx: 0,
               vy: 0,
-              radius: 17,
-              maxRadius: 19,
+              radius: 19,
+              maxRadius: 21,
               innerRadius: 0,
               angle: a,
               arcSpread: Math.PI * 2,
-              telegraphTimer: 0.44 + seg * 0.1,
-              telegraphDuration: 0.44 + seg * 0.1,
+              telegraphTimer: 0.42 + seg * 0.07,
+              telegraphDuration: 0.42 + seg * 0.07,
               activeTimer: 0,
-              activeDuration: 0.48,
+              activeDuration: 0.52,
               phase: 'telegraph',
               color: '#5ec97c',
               secondaryColor: '#e86f88',
@@ -1632,39 +1685,39 @@ function stepChoir(state: GameState, boss: BossEntity, dt: number): void {
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'boss_roar', intensity: 0.75 });
-      if (state.bossRush.active && boss.state === 'thorn_cast') {
-        // In Boss Rush, Thorned Choir keeps her petals closed after thorn casts and immediately pressures again
+      if (boss.state === 'thorn_cast') {
+        // Thorned Choir keeps her petals closed after thorn casts and immediately pressures with petals/whips
         boss.weakExposed = false;
         boss.state = 'idle';
-        boss.cooldownTimer = 0.46 / tempo;
+        boss.cooldownTimer = 0.34 / tempo;
       } else {
         boss.state = 'recover';
-        boss.stateTimer = state.bossRush.active ? 1.48 : 1.95;
+        boss.stateTimer = state.bossRush.active ? 1.32 : boss.phase >= 2 ? 1.28 : 1.46;
         boss.weakExposed = true;
       }
     }
   } else if (boss.state === 'petal_bloom') {
     boss.stateTimer -= dt;
-    boss.weakExposed = !state.bossRush.active;
+    boss.weakExposed = false;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.8 });
-      const count = state.bossRush.active ? (boss.phase >= 2 ? 14 : 11) : boss.phase >= 2 ? 12 : 8;
+      const count = state.bossRush.active ? (boss.phase >= 2 ? 14 : 11) : boss.phase >= 2 ? 14 : 10;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + boss.animTime;
         addHazard(state, {
           kind: 'spirit_orb',
           x: boss.x + Math.cos(a) * 18,
           y: boss.y + Math.sin(a) * 18,
-          vx: Math.cos(a) * (state.bossRush.active ? 152 : 135) * tempo,
-          vy: Math.sin(a) * (state.bossRush.active ? 152 : 135) * tempo,
+          vx: Math.cos(a) * (state.bossRush.active ? 162 : 156) * tempo,
+          vy: Math.sin(a) * (state.bossRush.active ? 162 : 156) * tempo,
           radius: 7,
           maxRadius: 7,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          curveRate: i % 2 === 0 ? 0.45 : -0.45,
-          telegraphTimer: 0.1,
-          telegraphDuration: 0.1,
+          curveRate: i % 2 === 0 ? 0.58 : -0.58,
+          telegraphTimer: 0.22,
+          telegraphDuration: 0.22,
           activeTimer: 0,
           activeDuration: 2.6,
           phase: 'telegraph',
@@ -1672,8 +1725,35 @@ function stepChoir(state: GameState, boss: BossEntity, dt: number): void {
           secondaryColor: '#ffd9e2',
         });
       }
+      if (boss.phase >= 2) {
+        // Staggered counter-rotating floral echo ring in Phase 2
+        const echoCount = 8;
+        for (let i = 0; i < echoCount; i++) {
+          const a = (i / echoCount) * Math.PI * 2 + boss.animTime + Math.PI / echoCount;
+          addHazard(state, {
+            kind: 'spirit_orb',
+            x: boss.x + Math.cos(a) * 18,
+            y: boss.y + Math.sin(a) * 18,
+            vx: Math.cos(a) * 144 * tempo,
+            vy: Math.sin(a) * 144 * tempo,
+            radius: 7,
+            maxRadius: 7,
+            innerRadius: 0,
+            angle: a,
+            arcSpread: 0,
+            curveRate: i % 2 === 0 ? -0.52 : 0.52,
+            telegraphTimer: 0.46,
+            telegraphDuration: 0.46,
+            activeTimer: 0,
+            activeDuration: 2.5,
+            phase: 'telegraph',
+            color: '#f29cb0',
+            secondaryColor: '#ffffff',
+          });
+        }
+      }
       boss.state = 'recover';
-      boss.stateTimer = state.bossRush.active ? 1.45 : 1.7;
+      boss.stateTimer = state.bossRush.active ? 1.32 : boss.phase >= 2 ? 1.28 : 1.46;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {
@@ -1682,7 +1762,7 @@ function stepChoir(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.stateTimer <= 0) {
       boss.weakExposed = false;
       boss.state = 'idle';
-      boss.cooldownTimer = 0.68 / tempo;
+      boss.cooldownTimer = 0.52 / tempo;
     }
   }
 }
@@ -1692,8 +1772,8 @@ function stepSaint(state: GameState, boss: BossEntity, dt: number): void {
   const py = state.player.y;
   const arena = ARENAS.saint;
   const tempo = BossDifficultyManager.getPhaseTempoMultiplier('saint', boss.phase);
-  const recoverTime = boss.phase >= 3 ? 1.26 : boss.phase === 2 ? 1.36 : 1.46;
-  const requiredChain = boss.phase >= 3 ? 2 : 1;
+  const recoverTime = boss.phase >= 3 ? 1.32 : boss.phase === 2 ? 1.4 : 1.48;
+  const requiredChain = 1;
 
   if (boss.state === 'idle') {
     boss.weakExposed = false;
@@ -1923,7 +2003,7 @@ function stepDrownedKing(state: GameState, boss: BossEntity, dt: number): void {
       const cycle = boss.attackIndex++ % 3;
       if (cycle === 0) {
         boss.state = 'geysers';
-        boss.stateTimer = 1.2;
+        boss.stateTimer = 0.85;
         for (let i = 0; i < 3; i++) {
           const ox = i === 0 ? 0 : (Math.random() - 0.5) * 95;
           const oy = i === 0 ? 0 : (Math.random() - 0.5) * 85;
@@ -1933,15 +2013,15 @@ function stepDrownedKing(state: GameState, boss: BossEntity, dt: number): void {
             y: clamp(py + oy, arena.bounds.y + 56, arena.bounds.y + arena.bounds.h - 56),
             vx: 0,
             vy: 0,
-            radius: 26,
-            maxRadius: 28,
+            radius: 25,
+            maxRadius: 27,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.72 + i * 0.2,
-            telegraphDuration: 0.72 + i * 0.2,
+            telegraphTimer: 0.84 + i * 0.2,
+            telegraphDuration: 0.84 + i * 0.2,
             activeTimer: 0,
-            activeDuration: 0.45,
+            activeDuration: 0.42,
             phase: 'telegraph',
             color: '#6bc5e8',
             secondaryColor: '#ff6e7f',
@@ -1949,25 +2029,25 @@ function stepDrownedKing(state: GameState, boss: BossEntity, dt: number): void {
         }
       } else if (cycle === 1) {
         boss.state = 'tentacles';
-        boss.stateTimer = 1.15;
+        boss.stateTimer = 0.85;
         const baseA = Math.atan2(py - arena.center.y, px - arena.center.x);
         for (let i = 0; i < 3; i++) {
-          const a = baseA + (i - 1) * 0.6;
+          const a = baseA + (i - 1) * 0.65;
           addHazard(state, {
             kind: 'tentacle',
             x: arena.center.x + Math.cos(a) * 100,
             y: arena.center.y + Math.sin(a) * 94,
             vx: 0,
             vy: 0,
-            radius: 16,
-            maxRadius: 56,
+            radius: 15,
+            maxRadius: 50,
             innerRadius: 0,
             angle: a,
             arcSpread: 0.55,
-            telegraphTimer: 0.68,
-            telegraphDuration: 0.68,
+            telegraphTimer: 0.84,
+            telegraphDuration: 0.84,
             activeTimer: 0,
-            activeDuration: 0.5,
+            activeDuration: 0.46,
             phase: 'telegraph',
             color: '#3489b5',
             secondaryColor: '#ff6e7f',
@@ -1975,7 +2055,7 @@ function stepDrownedKing(state: GameState, boss: BossEntity, dt: number): void {
         }
       } else {
         boss.state = 'rise_windup';
-        boss.stateTimer = 0.6;
+        boss.stateTimer = 0.5;
         state.soundQueue.push({ type: 'boss_roar', intensity: 0.85 });
       }
     }
@@ -1984,14 +2064,14 @@ function stepDrownedKing(state: GameState, boss: BossEntity, dt: number): void {
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       boss.state = 'idle';
-      boss.cooldownTimer = 0.55;
+      boss.cooldownTimer = 0.36;
     }
   } else if (boss.state === 'rise_windup') {
     boss.submerged += (0 - boss.submerged) * Math.min(1, dt * 6);
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       boss.state = 'exposed_rise';
-      boss.stateTimer = 2.7;
+      boss.stateTimer = 2.8;
       boss.weakExposed = true;
       state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.65);
       state.soundQueue.push({ type: 'water_eruption', intensity: 1 });
@@ -2002,15 +2082,15 @@ function stepDrownedKing(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 24,
-        maxRadius: 235,
+        maxRadius: 210,
         innerRadius: 10,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0,
-        telegraphDuration: 0,
+        telegraphTimer: 0.4,
+        telegraphDuration: 0.4,
         activeTimer: 0,
-        activeDuration: 1.55,
-        phase: 'active',
+        activeDuration: 1.8,
+        phase: 'telegraph',
         color: '#6bc5e8',
         secondaryColor: '#e8fbff',
       });
@@ -2049,27 +2129,27 @@ function stepLeviathan(state: GameState, boss: BossEntity, dt: number): void {
       if (cycle === 0) {
         // High-speed glass serpent charge
         boss.state = 'dash_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.56 / tempo);
         const dir = normalize(px - boss.x, py - boss.y);
         boss.chargeDirX = dir.x;
         boss.chargeDirY = dir.y;
         boss.angle = Math.atan2(dir.y, dir.x);
       } else if (cycle === 1) {
-        // Crystal shard fan projectiles
+        // Crystal shard fan projectiles (prism core stays closed until shards unleash)
         boss.state = 'shard_cast';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.56 / tempo);
-        boss.weakExposed = true;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.54 / tempo);
+        boss.weakExposed = false;
       } else {
-        // Water columns + reflective energy ring
+        // Water columns + reflective energy pressure
         boss.state = 'flood_columns';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.65 / tempo);
-        const cols = boss.phase >= 2 ? 5 : 3;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.6 / tempo);
+        const cols = boss.phase >= 2 ? 6 : 4;
         for (let i = 0; i < cols; i++) {
           const ca = (i / cols) * Math.PI * 2 + boss.animTime;
           addHazard(state, {
             kind: 'geyser',
-            x: clamp(px + (i === 0 ? 0 : Math.cos(ca) * 76), arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48),
-            y: clamp(py + (i === 0 ? 0 : Math.sin(ca) * 76), arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48),
+            x: clamp(px + (i === 0 ? 0 : Math.cos(ca) * 72), arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48),
+            y: clamp(py + (i === 0 ? 0 : Math.sin(ca) * 72), arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48),
             vx: 0,
             vy: 0,
             radius: 26,
@@ -2077,8 +2157,8 @@ function stepLeviathan(state: GameState, boss: BossEntity, dt: number): void {
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.62 + i * 0.12,
-            telegraphDuration: 0.62 + i * 0.12,
+            telegraphTimer: 0.52 + i * 0.09,
+            telegraphDuration: 0.52 + i * 0.09,
             activeTimer: 0,
             activeDuration: 0.5,
             phase: 'telegraph',
@@ -2090,18 +2170,42 @@ function stepLeviathan(state: GameState, boss: BossEntity, dt: number): void {
     }
   } else if (boss.state === 'dash_windup') {
     boss.stateTimer -= dt;
-    const progress = 1 - boss.stateTimer / 0.62;
+    const progress = 1 - boss.stateTimer / 0.56;
     boss.telegraphLine = { x1: boss.x, y1: boss.y, x2: boss.x + boss.chargeDirX * 240, y2: boss.y + boss.chargeDirY * 240, progress };
     if (boss.stateTimer <= 0) {
       boss.state = 'dashing';
-      boss.stateTimer = 0.72;
+      boss.stateTimer = 0.66;
       boss.telegraphLine = undefined;
       state.soundQueue.push({ type: 'boss_charge', intensity: 1 });
+      if (boss.phase >= 2) {
+        // Trailing wake geysers along the charge path in Phase 2
+        for (const step of [55, 115]) {
+          addHazard(state, {
+            kind: 'geyser',
+            x: clamp(boss.x + boss.chargeDirX * step, arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48),
+            y: clamp(boss.y + boss.chargeDirY * step, arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48),
+            vx: 0,
+            vy: 0,
+            radius: 24,
+            maxRadius: 26,
+            innerRadius: 0,
+            angle: 0,
+            arcSpread: Math.PI * 2,
+            telegraphTimer: 0.54,
+            telegraphDuration: 0.54,
+            activeTimer: 0,
+            activeDuration: 0.45,
+            phase: 'telegraph',
+            color: '#9aeaff',
+            secondaryColor: '#ffffff',
+          });
+        }
+      }
     }
   } else if (boss.state === 'dashing') {
     boss.stateTimer -= dt;
-    boss.x = clamp(boss.x + boss.chargeDirX * 320 * tempo * dt, arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48);
-    boss.y = clamp(boss.y + boss.chargeDirY * 320 * tempo * dt, arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48);
+    boss.x = clamp(boss.x + boss.chargeDirX * 355 * tempo * dt, arena.bounds.x + 48, arena.bounds.x + arena.bounds.w - 48);
+    boss.y = clamp(boss.y + boss.chargeDirY * 355 * tempo * dt, arena.bounds.y + 48, arena.bounds.y + arena.bounds.h - 48);
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'water_eruption', intensity: 0.85 });
       addHazard(state, {
@@ -2111,45 +2215,45 @@ function stepLeviathan(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 20,
-        maxRadius: 155,
+        maxRadius: 168,
         innerRadius: 6,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0,
-        telegraphDuration: 0,
+        telegraphTimer: 0.36,
+        telegraphDuration: 0.36,
         activeTimer: 0,
-        activeDuration: 1.0,
-        phase: 'active',
+        activeDuration: 1.25,
+        phase: 'telegraph',
         color: '#9aeaff',
         secondaryColor: '#ffffff',
       });
       boss.state = 'recover';
-      boss.stateTimer = 2.0;
+      boss.stateTimer = boss.phase >= 2 ? 1.42 : 1.58;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'shard_cast') {
     boss.stateTimer -= dt;
-    boss.weakExposed = true;
+    boss.weakExposed = false;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'water_eruption', intensity: 0.75 });
-      const count = boss.phase >= 2 ? 9 : 6;
+      const count = boss.phase >= 2 ? 11 : 7;
       const baseA = Math.atan2(py - boss.y, px - boss.x);
       for (let i = 0; i < count; i++) {
-        const a = baseA + (i - (count - 1) / 2) * 0.22;
+        const a = baseA + (i - (count - 1) / 2) * 0.2;
         addHazard(state, {
           kind: 'crystal_shard',
           x: boss.x + Math.cos(a) * 20,
           y: boss.y + Math.sin(a) * 20,
-          vx: Math.cos(a) * 195 * tempo,
-          vy: Math.sin(a) * 195 * tempo,
+          vx: Math.cos(a) * 212 * tempo,
+          vy: Math.sin(a) * 212 * tempo,
           radius: 8,
           maxRadius: 8,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          curveRate: (i - (count - 1) / 2) * 0.14,
-          telegraphTimer: 0.12,
-          telegraphDuration: 0.12,
+          curveRate: (i - (count - 1) / 2) * 0.16,
+          telegraphTimer: 0.22,
+          telegraphDuration: 0.22,
           activeTimer: 0,
           activeDuration: 2.2,
           phase: 'telegraph',
@@ -2158,16 +2262,22 @@ function stepLeviathan(state: GameState, boss: BossEntity, dt: number): void {
         });
       }
       boss.state = 'recover';
-      boss.stateTimer = 1.75;
+      boss.stateTimer = boss.phase >= 2 ? 1.28 : 1.46;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'flood_columns') {
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'water_eruption', intensity: 0.9 });
-      boss.state = 'recover';
-      boss.stateTimer = 1.9;
-      boss.weakExposed = true;
+      if (boss.phase >= 2) {
+        boss.weakExposed = false;
+        boss.state = 'idle';
+        boss.cooldownTimer = 0.34 / tempo;
+      } else {
+        boss.state = 'recover';
+        boss.stateTimer = 1.48;
+        boss.weakExposed = true;
+      }
     }
   } else if (boss.state === 'recover') {
     boss.stateTimer -= dt;
@@ -2175,7 +2285,7 @@ function stepLeviathan(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.stateTimer <= 0) {
       boss.weakExposed = false;
       boss.state = 'idle';
-      boss.cooldownTimer = 0.65 / tempo;
+      boss.cooldownTimer = 0.52 / tempo;
     }
   }
 }
@@ -2185,8 +2295,8 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
   const py = state.player.y;
   const arena = ARENAS.tide;
   const tempo = BossDifficultyManager.getPhaseTempoMultiplier('tide', boss.phase);
-  const recoverTime = boss.phase >= 3 ? 1.14 : boss.phase === 2 ? 1.24 : 1.3;
-  const requiredChain = boss.phase >= 3 ? 2 : 1;
+  const recoverTime = boss.phase >= 3 ? 1.22 : boss.phase === 2 ? 1.32 : 1.42;
+  const requiredChain = 1;
 
   if (boss.state === 'idle') {
     boss.weakExposed = false;
@@ -2202,25 +2312,25 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
       if (cycle === 0) {
         // Sweeping curving tidal walls + flanking geyser eruptions in P2+
         boss.state = 'tidal_wall';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.64 / tempo);
-        const waves = boss.phase >= 3 ? 4 : boss.phase === 2 ? 3 : 2;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / tempo);
+        const waves = boss.phase >= 3 ? 4 : 3;
         const baseA = Math.atan2(py - boss.y, px - boss.x);
         for (let i = 0; i < waves; i++) {
-          const a2 = baseA + (i - (waves - 1) / 2) * 0.42;
+          const a2 = baseA + (i - (waves - 1) / 2) * 0.44;
           addHazard(state, {
             kind: 'tidal_wall',
             x: boss.x + Math.cos(a2) * 26,
             y: boss.y + Math.sin(a2) * 26,
-            vx: Math.cos(a2) * 166 * tempo,
-            vy: Math.sin(a2) * 166 * tempo,
+            vx: Math.cos(a2) * 168 * tempo,
+            vy: Math.sin(a2) * 168 * tempo,
             radius: 15,
             maxRadius: 17,
             innerRadius: 0,
             angle: a2,
             arcSpread: 0.7,
-            curveRate: i % 2 === 0 ? 0.26 : -0.26,
-            telegraphTimer: 0.44,
-            telegraphDuration: 0.44,
+            curveRate: i % 2 === 0 ? 0.25 : -0.25,
+            telegraphTimer: 0.42,
+            telegraphDuration: 0.42,
             activeTimer: 0,
             activeDuration: 2.1,
             phase: 'telegraph',
@@ -2233,8 +2343,8 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
             const perp = baseA + (Math.PI / 2) * side;
             addHazard(state, {
               kind: 'geyser',
-              x: clamp(px + Math.cos(perp) * 72, arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52),
-              y: clamp(py + Math.sin(perp) * 72, arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 52),
+              x: clamp(px + Math.cos(perp) * 70, arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52),
+              y: clamp(py + Math.sin(perp) * 70, arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 52),
               vx: 0,
               vy: 0,
               radius: 26,
@@ -2242,8 +2352,8 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
               innerRadius: 0,
               angle: 0,
               arcSpread: Math.PI * 2,
-              telegraphTimer: 0.62,
-              telegraphDuration: 0.62,
+              telegraphTimer: 0.58,
+              telegraphDuration: 0.58,
               activeTimer: 0,
               activeDuration: 0.5,
               phase: 'telegraph',
@@ -2255,8 +2365,8 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
       } else if (cycle === 1) {
         // Perimeter ethereal water clones firing curving crystal currents
         boss.state = 'water_clones';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
-        const cloneCount = 3 + boss.phase;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.68 / tempo);
+        const cloneCount = boss.phase >= 3 ? 5 : 4;
         boss.clones = [];
         for (let i = 0; i < cloneCount; i++) {
           const ca = (i / cloneCount) * Math.PI * 2 + boss.animTime;
@@ -2274,8 +2384,8 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
             innerRadius: 0,
             angle: Math.atan2(py - cy, px - cx),
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.62,
-            telegraphDuration: 0.62,
+            telegraphTimer: 0.58,
+            telegraphDuration: 0.58,
             activeTimer: 0,
             activeDuration: 0.55,
             phase: 'telegraph',
@@ -2284,20 +2394,15 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
           });
         }
       } else {
-        // Signature Arena Flood Surge: floods entire chamber except one glowing dry safe-zone island!
+        // Signature Arena Flood Surge: safe island placed strictly on the dry stone ring around the central pool!
         boss.state = 'abyss_surge';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(1.12);
-        const safeAngle = Math.atan2(py - arena.center.y, px - arena.center.x) + (boss.attackIndex % 2 === 0 ? 0.95 : -0.95);
-        const safeX = clamp(
-          arena.center.x + Math.cos(safeAngle) * 86,
-          arena.bounds.x + 68,
-          arena.bounds.x + arena.bounds.w - 68
-        );
-        const safeY = clamp(
-          arena.center.y + Math.sin(safeAngle) * 74,
-          arena.bounds.y + 68,
-          arena.bounds.y + arena.bounds.h - 68
-        );
+        const floodTelegraph = 1.12;
+        const floodActive = 0.92;
+        boss.stateTimer = floodTelegraph + floodActive + 0.02;
+        const safeAngle = Math.atan2(py - arena.center.y, px - arena.center.x) + (boss.attackIndex % 2 === 0 ? 0.92 : -0.92);
+        // Dry walkable ring in ARENAS.tide lies between r_inner (~52px) and r_outer (~158px x / 188px y)
+        const safeX = arena.center.x + Math.cos(safeAngle) * 102;
+        const safeY = arena.center.y + Math.sin(safeAngle) * 112;
         addHazard(state, {
           kind: 'flood_surge',
           x: arena.center.x,
@@ -2306,13 +2411,13 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
           vy: 0,
           radius: 240,
           maxRadius: 240,
-          innerRadius: boss.phase >= 3 ? 44 : 50,
+          innerRadius: boss.phase >= 3 ? 48 : 54,
           angle: 0,
           arcSpread: Math.PI * 2,
-          telegraphTimer: 1.15,
-          telegraphDuration: 1.15,
+          telegraphTimer: floodTelegraph,
+          telegraphDuration: floodTelegraph,
           activeTimer: 0,
-          activeDuration: 1.05,
+          activeDuration: floodActive,
           phase: 'telegraph',
           color: '#347fa8',
           secondaryColor: '#f0cf7b',
@@ -2326,6 +2431,27 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'water_eruption', intensity: 0.9 });
+      if (boss.phase >= 2) {
+        addHazard(state, {
+          kind: 'tide_ring',
+          x: boss.x,
+          y: boss.y,
+          vx: 0,
+          vy: 0,
+          radius: 22,
+          maxRadius: 235,
+          innerRadius: 10,
+          angle: 0,
+          arcSpread: Math.PI * 2,
+          telegraphTimer: 0.36,
+          telegraphDuration: 0.36,
+          activeTimer: 0,
+          activeDuration: 1.35,
+          phase: 'telegraph',
+          color: '#7ac7f0',
+          secondaryColor: '#f7d87c',
+        });
+      }
       boss.comboStep = (boss.comboStep ?? 0) + 1;
       if (boss.comboStep > requiredChain) {
         boss.comboStep = 0;
@@ -2350,14 +2476,14 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
           kind: 'crystal_shard',
           x: clone.x,
           y: clone.y,
-          vx: Math.cos(a) * 178 * tempo,
-          vy: Math.sin(a) * 178 * tempo,
+          vx: Math.cos(a) * 176 * tempo,
+          vy: Math.sin(a) * 176 * tempo,
           radius: 8,
           maxRadius: 8,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          curveRate: i % 2 === 0 ? 0.3 : -0.3,
+          curveRate: i % 2 === 0 ? 0.28 : -0.28,
           telegraphTimer: 0.42 + i * 0.06,
           telegraphDuration: 0.42 + i * 0.06,
           activeTimer: 0,
@@ -2376,38 +2502,21 @@ function stepNamelessTide(state: GameState, boss: BossEntity, dt: number): void 
         boss.weakExposed = true;
       } else {
         boss.state = 'idle';
-        boss.cooldownTimer = Math.max(0.26, 0.38 / tempo);
+        boss.cooldownTimer = Math.max(0.28, 0.4 / tempo);
         boss.weakExposed = false;
       }
     }
   } else if (boss.state === 'abyss_surge') {
     boss.submerged += (0 - boss.submerged) * Math.min(1, dt * 6);
     boss.stateTimer -= dt;
-    if (boss.stateTimer <= 0) {
-      state.soundQueue.push({ type: 'water_eruption', intensity: 1 });
-      state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.72);
-      addHazard(state, {
-        kind: 'tide_ring',
-        x: boss.x,
-        y: boss.y,
-        vx: 0,
-        vy: 0,
-        radius: 22,
-        maxRadius: 245,
-        innerRadius: 10,
-        angle: 0,
-        arcSpread: Math.PI * 2,
-        telegraphTimer: 0.44,
-        telegraphDuration: 0.44,
-        activeTimer: 0,
-        activeDuration: 1.4,
-        phase: 'telegraph',
-        color: '#7ac7f0',
-        secondaryColor: '#f7d87c',
-      });
+    // Wait until the active flood_surge finishes receding before exposing the Abyssal Pearl
+    const hasActiveFlood = state.hazards.some((h) => h.kind === 'flood_surge');
+    if (boss.stateTimer <= 0 && !hasActiveFlood) {
+      state.soundQueue.push({ type: 'water_eruption', intensity: 0.9 });
+      state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.45);
       boss.comboStep = 0;
       boss.state = 'recover';
-      boss.stateTimer = recoverTime + 0.1;
+      boss.stateTimer = recoverTime + 0.24;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {
@@ -2451,7 +2560,7 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
       const cycle = boss.attackIndex++ % 3;
       if (cycle === 0) {
         boss.state = 'sword_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.65 / speedScale);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / speedScale);
         boss.angle = toPlayer;
         boss.facing = Math.cos(toPlayer) >= 0 ? 1 : -1;
         addHazard(state, {
@@ -2460,11 +2569,11 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
           y: boss.y,
           vx: 0,
           vy: 0,
-          radius: 96,
-          maxRadius: 96,
+          radius: 88,
+          maxRadius: 88,
           innerRadius: 18,
           angle: boss.angle,
-          arcSpread: 1.05,
+          arcSpread: 1.0,
           telegraphTimer: boss.stateTimer,
           telegraphDuration: boss.stateTimer,
           activeTimer: 0,
@@ -2475,11 +2584,11 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
         });
       } else if (cycle === 1) {
         boss.state = 'fissure_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.68 / speedScale);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / speedScale);
         boss.angle = toPlayer;
       } else {
         boss.state = 'fire_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.62 / speedScale);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.68 / speedScale);
         boss.angle = toPlayer;
       }
     }
@@ -2489,7 +2598,7 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
       state.soundQueue.push({ type: 'sword_swing', intensity: 1 });
       state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.62);
       boss.state = 'recover';
-      boss.stateTimer = p2 ? 1.85 : 2.3;
+      boss.stateTimer = p2 ? 1.95 : 2.35;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'fissure_windup') {
@@ -2497,7 +2606,7 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'boss_slam', intensity: 0.95 });
       const count = p2 ? 4 : 3;
-      const spreadStep = p2 ? 0.56 : 0.46;
+      const spreadStep = p2 ? 0.56 : 0.48;
       for (let i = 0; i < count; i++) {
         const a = boss.angle + (i - (count - 1) / 2) * spreadStep;
         for (let seg = 1; seg <= 3; seg++) {
@@ -2513,8 +2622,8 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
             innerRadius: 0,
             angle: a,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.54 + seg * 0.16,
-            telegraphDuration: 0.54 + seg * 0.16,
+            telegraphTimer: 0.62 + seg * 0.16,
+            telegraphDuration: 0.62 + seg * 0.16,
             activeTimer: 0,
             activeDuration: 0.36,
             phase: 'telegraph',
@@ -2524,7 +2633,7 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
         }
       }
       boss.state = 'idle';
-      boss.cooldownTimer = p2 ? 0.65 : 0.85;
+      boss.cooldownTimer = p2 ? 0.55 : 0.7;
     }
   } else if (boss.state === 'fire_windup') {
     boss.stateTimer -= dt;
@@ -2532,20 +2641,20 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 1 });
       const count = p2 ? 5 : 3;
       for (let i = 0; i < count; i++) {
-        const a = boss.angle + (i - (count - 1) / 2) * 0.25;
+        const a = boss.angle + (i - (count - 1) / 2) * 0.3;
         addHazard(state, {
           kind: 'fire_wave',
           x: boss.x + Math.cos(a) * 26,
           y: boss.y + Math.sin(a) * 26,
-          vx: Math.cos(a) * (p2 ? 185 : 155),
-          vy: Math.sin(a) * (p2 ? 185 : 155),
+          vx: Math.cos(a) * (p2 ? 156 : 132),
+          vy: Math.sin(a) * (p2 ? 156 : 132),
           radius: 11,
           maxRadius: 11,
           innerRadius: 0,
           angle: a,
           arcSpread: 0,
-          telegraphTimer: 0.18,
-          telegraphDuration: 0.18,
+          telegraphTimer: 0.32,
+          telegraphDuration: 0.32,
           activeTimer: 0,
           activeDuration: 2.3,
           phase: 'telegraph',
@@ -2554,7 +2663,7 @@ function stepColossus(state: GameState, boss: BossEntity, dt: number): void {
         });
       }
       boss.state = 'recover';
-      boss.stateTimer = p2 ? 1.8 : 2.2;
+      boss.stateTimer = p2 ? 1.9 : 2.25;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {
@@ -2590,23 +2699,23 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
       if (cycle === 0) {
         // Delayed ember ring explosions
         boss.state = 'cinder_rings';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.64 / tempo);
-        const count = boss.phase >= 2 ? 5 : 3;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.58 / tempo);
+        const count = boss.phase >= 2 ? 6 : 4;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2 + boss.animTime;
           addHazard(state, {
             kind: 'delayed_bomb',
-            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 74), arena.bounds.x + 50, arena.bounds.x + arena.bounds.w - 50),
-            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 64), arena.bounds.y + 50, arena.bounds.y + arena.bounds.h - 50),
+            x: clamp(px + (i === 0 ? 0 : Math.cos(a) * 68), arena.bounds.x + 50, arena.bounds.x + arena.bounds.w - 50),
+            y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 60), arena.bounds.y + 50, arena.bounds.y + arena.bounds.h - 50),
             vx: 0,
             vy: 0,
-            radius: 30,
-            maxRadius: 34,
+            radius: 32,
+            maxRadius: 36,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.78 + i * 0.12,
-            telegraphDuration: 0.78 + i * 0.12,
+            telegraphTimer: 0.62 + i * 0.09,
+            telegraphDuration: 0.62 + i * 0.09,
             activeTimer: 0,
             activeDuration: 0.34,
             phase: 'telegraph',
@@ -2615,18 +2724,18 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
           });
         }
       } else if (cycle === 1) {
-        // Illusory mirror copies + fire spiral
+        // Illusory mirror copies + fire spiral (veiled until clones fire!)
         boss.state = 'mirror_cast';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.64 / tempo);
         boss.clones = [
           { x: arena.center.x - 95, y: arena.center.y - 34, alpha: 0.72, angle: 0 },
           { x: arena.center.x + 95, y: arena.center.y - 34, alpha: 0.72, angle: Math.PI },
         ];
-        boss.weakExposed = true; // Real oracle's central mask burns brightest!
+        boss.weakExposed = false;
       } else {
         // Sudden directional ember dash
         boss.state = 'dash_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.58 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.54 / tempo);
         const dir = normalize(px - boss.x, py - boss.y);
         boss.chargeDirX = dir.x;
         boss.chargeDirY = dir.y;
@@ -2636,41 +2745,35 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.9 });
-      if (state.bossRush.active) {
-        // In Boss Rush, Cinder Oracle stays veiled after cinder bombs and immediately chains into mirrors/dash
-        boss.weakExposed = false;
-        boss.state = 'idle';
-        boss.cooldownTimer = 0.46 / tempo;
-      } else {
-        boss.state = 'recover';
-        boss.stateTimer = 1.85;
-        boss.weakExposed = true;
-      }
+      // Cinder Oracle stays veiled after summoning cinder bombs and chains into mirrors/dash
+      boss.weakExposed = false;
+      boss.state = 'idle';
+      boss.cooldownTimer = 0.34 / tempo;
     }
   } else if (boss.state === 'mirror_cast') {
     boss.stateTimer -= dt;
-    boss.weakExposed = !state.bossRush.active;
+    boss.weakExposed = false;
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.95 });
       const origins = [{ x: boss.x, y: boss.y }, ...(boss.clones ?? [])];
       for (const o of origins) {
         const baseA = Math.atan2(py - o.y, px - o.x);
-        const bolts = state.bossRush.active ? (boss.phase >= 2 ? 4 : 3) : boss.phase >= 2 ? 3 : 2;
+        const bolts = boss.phase >= 2 ? 4 : 3;
         for (let i = 0; i < bolts; i++) {
-          const a = baseA + (i - (bolts - 1) / 2) * 0.28;
+          const a = baseA + (i - (bolts - 1) / 2) * 0.26;
           addHazard(state, {
             kind: 'fire_wave',
             x: o.x + Math.cos(a) * 16,
             y: o.y + Math.sin(a) * 16,
-            vx: Math.cos(a) * (state.bossRush.active ? 182 : 165) * tempo,
-            vy: Math.sin(a) * (state.bossRush.active ? 182 : 165) * tempo,
+            vx: Math.cos(a) * (state.bossRush.active ? 196 : 190) * tempo,
+            vy: Math.sin(a) * (state.bossRush.active ? 196 : 190) * tempo,
             radius: 9,
             maxRadius: 9,
             innerRadius: 0,
             angle: a,
             arcSpread: 0,
-            telegraphTimer: 0.12,
-            telegraphDuration: 0.12,
+            telegraphTimer: 0.24,
+            telegraphDuration: 0.24,
             activeTimer: 0,
             activeDuration: 2.3,
             phase: 'telegraph',
@@ -2681,26 +2784,70 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
       }
       boss.clones = undefined;
       boss.state = 'recover';
-      boss.stateTimer = state.bossRush.active ? 1.48 : 1.8;
+      boss.stateTimer = state.bossRush.active ? 1.32 : boss.phase >= 2 ? 1.26 : 1.44;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'dash_windup') {
     boss.stateTimer -= dt;
-    boss.telegraphLine = { x1: boss.x, y1: boss.y, x2: boss.x + boss.chargeDirX * 220, y2: boss.y + boss.chargeDirY * 220, progress: 1 - boss.stateTimer / 0.58 };
+    boss.telegraphLine = { x1: boss.x, y1: boss.y, x2: boss.x + boss.chargeDirX * 220, y2: boss.y + boss.chargeDirY * 220, progress: 1 - boss.stateTimer / 0.54 };
     if (boss.stateTimer <= 0) {
       boss.telegraphLine = undefined;
       boss.state = 'dashing';
-      boss.stateTimer = 0.55;
+      boss.stateTimer = 0.52;
       state.soundQueue.push({ type: 'boss_charge', intensity: 0.95 });
     }
   } else if (boss.state === 'dashing') {
     boss.stateTimer -= dt;
-    const dashSpeed = state.bossRush.active ? 345 : 310;
-    boss.x = clamp(boss.x + boss.chargeDirX * dashSpeed * tempo * dt, arena.bounds.x + 52, arena.bounds.x + arena.bounds.w - 52);
-    boss.y = clamp(boss.y + boss.chargeDirY * dashSpeed * tempo * dt, arena.bounds.y + 52, arena.bounds.y + arena.bounds.h - 52);
+    const dashSpeed = state.bossRush.active ? 360 : 345;
+    // Keep dash path inside the open sanctuary floor clear of side braziers (tiles 111 & 129)
+    boss.x = clamp(boss.x + boss.chargeDirX * dashSpeed * tempo * dt, arena.bounds.x + 132, arena.bounds.x + arena.bounds.w - 132);
+    boss.y = clamp(boss.y + boss.chargeDirY * dashSpeed * tempo * dt, arena.bounds.y + 56, arena.bounds.y + arena.bounds.h - 56);
     if (boss.stateTimer <= 0) {
+      state.soundQueue.push({ type: 'fire_whoosh', intensity: 0.85 });
+      addHazard(state, {
+        kind: 'tide_ring',
+        x: boss.x,
+        y: boss.y,
+        vx: 0,
+        vy: 0,
+        radius: 18,
+        maxRadius: 155,
+        innerRadius: 6,
+        angle: 0,
+        arcSpread: Math.PI * 2,
+        telegraphTimer: 0.28,
+        telegraphDuration: 0.28,
+        activeTimer: 0,
+        activeDuration: 0.95,
+        phase: 'telegraph',
+        color: '#ff9642',
+        secondaryColor: '#fff0b3',
+      });
+      if (boss.phase >= 2) {
+        for (const ox of [-56, 56]) {
+          addHazard(state, {
+            kind: 'delayed_bomb',
+            x: clamp(px + ox, arena.bounds.x + 50, arena.bounds.x + arena.bounds.w - 50),
+            y: clamp(py, arena.bounds.y + 50, arena.bounds.y + arena.bounds.h - 50),
+            vx: 0,
+            vy: 0,
+            radius: 30,
+            maxRadius: 34,
+            innerRadius: 0,
+            angle: 0,
+            arcSpread: Math.PI * 2,
+            telegraphTimer: 0.64,
+            telegraphDuration: 0.64,
+            activeTimer: 0,
+            activeDuration: 0.34,
+            phase: 'telegraph',
+            color: '#ff9642',
+            secondaryColor: '#fff0b3',
+          });
+        }
+      }
       boss.state = 'recover';
-      boss.stateTimer = state.bossRush.active ? 1.52 : 1.95;
+      boss.stateTimer = state.bossRush.active ? 1.34 : boss.phase >= 2 ? 1.3 : 1.48;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {
@@ -2709,7 +2856,7 @@ function stepOracle(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.stateTimer <= 0) {
       boss.weakExposed = false;
       boss.state = 'idle';
-      boss.cooldownTimer = 0.66 / tempo;
+      boss.cooldownTimer = 0.52 / tempo;
     }
   }
 }
@@ -2719,8 +2866,8 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
   const py = state.player.y;
   const arena = ARENAS.furnace;
   const tempo = BossDifficultyManager.getPhaseTempoMultiplier('furnace', boss.phase);
-  const recoverTime = boss.phase >= 3 ? 1.26 : boss.phase === 2 ? 1.36 : 1.46;
-  const requiredChain = boss.phase >= 3 ? 2 : 1;
+  const recoverTime = boss.phase >= 3 ? 1.36 : boss.phase === 2 ? 1.44 : 1.52;
+  const requiredChain = 1;
 
   if (boss.state === 'idle') {
     const desiredX = clamp(px, arena.center.x - 115, arena.center.x + 115);
@@ -2742,52 +2889,56 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
     if (boss.cooldownTimer <= 0) {
       const cycle = boss.attackIndex++ % 3;
       if (cycle === 0) {
-        // Sweeping arena-wide heat beams (rotates dynamically while active) + lava pool in P2+
+        // Anchored sweeping heat beams: Furnace stays rooted at the beam origin for windup + active channel
         boss.state = 'heat_beam_windup';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
+        const beamTelegraph = 0.88;
+        const beamActive = 0.6;
+        boss.stateTimer = beamTelegraph;
         const baseA = Math.atan2(py - boss.y, px - boss.x);
         const beams = boss.phase >= 3 ? 3 : 2;
         const sweepDir = boss.attackIndex % 2 === 0 ? 1 : -1;
-        const sweepRate = sweepDir * (0.28 + boss.phase * 0.06);
+        const sweepRate = sweepDir * (0.15 + boss.phase * 0.03);
         for (let i = 0; i < beams; i++) {
-          const a = baseA + (i - (beams - 1) / 2) * 0.56;
+          const offset = beams === 2 ? (i === 0 ? -0.58 : 0.58) : (i - 1) * 0.88;
+          const a = baseA + offset;
           addHazard(state, {
             kind: 'heat_beam',
             x: boss.x,
             y: boss.y,
             vx: 0,
             vy: 0,
-            radius: 265,
-            maxRadius: 265,
-            innerRadius: 22,
+            radius: 230,
+            maxRadius: 230,
+            innerRadius: 24,
             angle: a,
-            arcSpread: 0.16,
+            arcSpread: 0.082,
             sweepRate,
-            telegraphTimer: 0.78,
-            telegraphDuration: 0.78,
+            telegraphTimer: beamTelegraph,
+            telegraphDuration: beamTelegraph,
             activeTimer: 0,
-            activeDuration: 0.78,
+            activeDuration: beamActive,
             phase: 'telegraph',
             color: '#ff6624',
             secondaryColor: '#fff2b3',
           });
         }
-        if (boss.phase >= 2) {
+        if (boss.phase >= 3) {
+          const offsetSide = boss.attackIndex % 2 === 0 ? 84 : -84;
           addHazard(state, {
             kind: 'lava_pool',
-            x: clamp(px, arena.bounds.x + 56, arena.bounds.x + arena.bounds.w - 56),
+            x: clamp(px + offsetSide, arena.bounds.x + 56, arena.bounds.x + arena.bounds.w - 56),
             y: clamp(py, arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
             vx: 0,
             vy: 0,
-            radius: 28,
-            maxRadius: 31,
+            radius: 26,
+            maxRadius: 29,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.7,
-            telegraphDuration: 0.7,
+            telegraphTimer: 0.82,
+            telegraphDuration: 0.82,
             activeTimer: 0,
-            activeDuration: 2.6,
+            activeDuration: 2.2,
             phase: 'telegraph',
             color: '#ff521c',
             secondaryColor: '#ffda75',
@@ -2796,8 +2947,8 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
       } else if (cycle === 1) {
         // Delayed volcanic bombs + persistent molten lava pools
         boss.state = 'lava_forge';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.66 / tempo);
-        const bombs = 1 + boss.phase;
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.68 / tempo);
+        const bombs = 1 + Math.min(2, boss.phase);
         for (let i = 0; i < bombs; i++) {
           const a = (i / bombs) * Math.PI * 2 + boss.animTime;
           addHazard(state, {
@@ -2806,8 +2957,8 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
             y: clamp(py + (i === 0 ? 0 : Math.sin(a) * 74), arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
             vx: 0,
             vy: 0,
-            radius: 32,
-            maxRadius: 34,
+            radius: 31,
+            maxRadius: 33,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
@@ -2829,15 +2980,15 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
             y: clamp(arena.center.y + 24 + Math.sin(a) * 66, arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
             vx: 0,
             vy: 0,
-            radius: 28,
-            maxRadius: 31,
+            radius: 26,
+            maxRadius: 29,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.68,
-            telegraphDuration: 0.68,
+            telegraphTimer: 0.7,
+            telegraphDuration: 0.7,
             activeTimer: 0,
-            activeDuration: 2.6,
+            activeDuration: 2.35,
             phase: 'telegraph',
             color: '#ff521c',
             secondaryColor: '#ffda75',
@@ -2846,39 +2997,64 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
       } else {
         // Massive primordial furnace nova + delayed volcanic bombs + ember fan -> grate opens!
         boss.state = 'furnace_nova';
-        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.7 / tempo);
+        boss.stateTimer = BossDifficultyManager.clampFairTelegraph(0.72 / tempo);
       }
     }
-  } else if (boss.state === 'heat_beam_windup' || boss.state === 'lava_forge') {
+  } else if (boss.state === 'heat_beam_windup') {
     boss.stateTimer -= dt;
+    boss.leftArm.x += (boss.leftArm.homeX - 10 - boss.leftArm.x) * Math.min(1, dt * 6);
+    boss.rightArm.x += (boss.rightArm.homeX + 10 - boss.rightArm.x) * Math.min(1, dt * 6);
     if (boss.stateTimer <= 0) {
       state.soundQueue.push({ type: 'fire_whoosh', intensity: 1 });
       state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.65);
-      if (boss.state === 'lava_forge') {
-        const baseA = Math.atan2(py - boss.y, px - boss.x);
-        const embers = boss.phase >= 3 ? 4 : 3;
-        for (let i = 0; i < embers; i++) {
-          const a = baseA + (i - (embers - 1) / 2) * 0.24;
-          addHazard(state, {
-            kind: 'fire_wave',
-            x: boss.x + Math.cos(a) * 26,
-            y: boss.y + Math.sin(a) * 26,
-            vx: Math.cos(a) * 180 * tempo,
-            vy: Math.sin(a) * 180 * tempo,
-            radius: 9,
-            maxRadius: 9,
-            innerRadius: 0,
-            angle: a,
-            arcSpread: 0,
-            telegraphTimer: 0.52,
-            telegraphDuration: 0.52,
-            activeTimer: 0,
-            activeDuration: 2.2,
-            phase: 'telegraph',
-            color: '#ff6624',
-            secondaryColor: '#ffe082',
-          });
-        }
+      boss.state = 'heat_beam_active';
+      boss.stateTimer = 0.62;
+    }
+  } else if (boss.state === 'heat_beam_active') {
+    boss.stateTimer -= dt;
+    // Stay rooted at the beam origin until all active heat beams finish channeling
+    const hasActiveBeam = state.hazards.some((h) => h.kind === 'heat_beam');
+    if (boss.stateTimer <= 0 && !hasActiveBeam) {
+      boss.comboStep = (boss.comboStep ?? 0) + 1;
+      if (boss.comboStep > requiredChain) {
+        boss.comboStep = 0;
+        boss.state = 'recover';
+        boss.stateTimer = recoverTime;
+        boss.weakExposed = true;
+      } else {
+        boss.state = 'idle';
+        boss.cooldownTimer = Math.max(0.32, 0.44 / tempo);
+        boss.weakExposed = false;
+      }
+    }
+  } else if (boss.state === 'lava_forge') {
+    boss.stateTimer -= dt;
+    if (boss.stateTimer <= 0) {
+      state.soundQueue.push({ type: 'fire_whoosh', intensity: 1 });
+      state.shakeTrauma = Math.min(1, state.shakeTrauma + 0.55);
+      const baseA = Math.atan2(py - boss.y, px - boss.x);
+      const embers = boss.phase >= 3 ? 4 : 3;
+      for (let i = 0; i < embers; i++) {
+        const a = baseA + (i - (embers - 1) / 2) * 0.26;
+        addHazard(state, {
+          kind: 'fire_wave',
+          x: boss.x + Math.cos(a) * 26,
+          y: boss.y + Math.sin(a) * 26,
+          vx: Math.cos(a) * 162 * tempo,
+          vy: Math.sin(a) * 162 * tempo,
+          radius: 9,
+          maxRadius: 9,
+          innerRadius: 0,
+          angle: a,
+          arcSpread: 0,
+          telegraphTimer: 0.5,
+          telegraphDuration: 0.5,
+          activeTimer: 0,
+          activeDuration: 2.2,
+          phase: 'telegraph',
+          color: '#ff6624',
+          secondaryColor: '#ffe082',
+        });
       }
       boss.comboStep = (boss.comboStep ?? 0) + 1;
       if (boss.comboStep > requiredChain) {
@@ -2888,7 +3064,7 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
         boss.weakExposed = true;
       } else {
         boss.state = 'idle';
-        boss.cooldownTimer = Math.max(0.26, 0.38 / tempo);
+        boss.cooldownTimer = Math.max(0.3, 0.42 / tempo);
         boss.weakExposed = false;
       }
     }
@@ -2910,14 +3086,14 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
         vx: 0,
         vy: 0,
         radius: 28,
-        maxRadius: 275,
+        maxRadius: 265,
         innerRadius: 12,
         angle: 0,
         arcSpread: Math.PI * 2,
-        telegraphTimer: 0.28,
-        telegraphDuration: 0.28,
+        telegraphTimer: 0.36,
+        telegraphDuration: 0.36,
         activeTimer: 0,
-        activeDuration: 1.4,
+        activeDuration: 1.48,
         phase: 'telegraph',
         color: '#ff6e26',
         secondaryColor: '#fff2b3',
@@ -2930,13 +3106,13 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
             y: clamp(py, arena.bounds.y + 54, arena.bounds.y + arena.bounds.h - 54),
             vx: 0,
             vy: 0,
-            radius: 34,
-            maxRadius: 36,
+            radius: 32,
+            maxRadius: 34,
             innerRadius: 0,
             angle: 0,
             arcSpread: Math.PI * 2,
-            telegraphTimer: 0.9,
-            telegraphDuration: 0.9,
+            telegraphTimer: 0.92,
+            telegraphDuration: 0.92,
             activeTimer: 0,
             activeDuration: 0.34,
             phase: 'telegraph',
@@ -2948,13 +3124,13 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
       const count = 4 + boss.phase * 2;
       const baseA = Math.atan2(py - boss.y, px - boss.x);
       for (let i = 0; i < count; i++) {
-        const a = baseA + (i - (count - 1) / 2) * 0.24;
+        const a = baseA + (i - (count - 1) / 2) * 0.26;
         addHazard(state, {
           kind: 'fire_wave',
           x: boss.x + Math.cos(a) * 28,
           y: boss.y + Math.sin(a) * 28,
-          vx: Math.cos(a) * 176 * tempo,
-          vy: Math.sin(a) * 176 * tempo,
+          vx: Math.cos(a) * 162 * tempo,
+          vy: Math.sin(a) * 162 * tempo,
           radius: 9,
           maxRadius: 9,
           innerRadius: 0,
@@ -2971,7 +3147,7 @@ function stepFurnace(state: GameState, boss: BossEntity, dt: number): void {
       }
       boss.comboStep = 0;
       boss.state = 'recover';
-      boss.stateTimer = recoverTime + 0.08;
+      boss.stateTimer = recoverTime + 0.1;
       boss.weakExposed = true;
     }
   } else if (boss.state === 'recover') {

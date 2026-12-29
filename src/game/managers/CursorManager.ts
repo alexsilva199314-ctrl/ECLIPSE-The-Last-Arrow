@@ -47,17 +47,10 @@ export class CursorManager {
   private hoveringUI = false;
   private insideWindow = true;
   private hasPointerMoved = false;
-  private mobileDisabled = false;
   private attached = false;
 
   public bindElement(el: HTMLElement | null): void {
     this.cursorEl = el;
-    this.applyDOM();
-  }
-
-  public setMobileMode(isMobile: boolean): void {
-    if (this.mobileDisabled === isMobile) return;
-    this.mobileDisabled = isMobile;
     this.applyDOM();
   }
 
@@ -110,7 +103,6 @@ export class CursorManager {
   }
 
   private handlePointerUpdate(x: number, y: number, target: EventTarget | null): void {
-    if (this.mobileDisabled) return;
     this.clientX = x;
     this.clientY = y;
     this.insideWindow = true;
@@ -120,7 +112,6 @@ export class CursorManager {
   }
 
   private onPointerMove = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch') return;
     this.handlePointerUpdate(e.clientX, e.clientY, e.target);
   };
 
@@ -144,7 +135,7 @@ export class CursorManager {
   };
 
   private updateTransform(): void {
-    if (!this.cursorEl || this.mobileDisabled) return;
+    if (!this.cursorEl) return;
     // Tip of arrowhead is anchored at (0,0) in SVG coordinates and points along +X (0 rad),
     // so translating to (clientX, clientY) and rotating by aimAngle puts the sharp tip
     // EXACTLY at the mouse coordinates while pointing away from the archer along the aim ray.
@@ -152,15 +143,6 @@ export class CursorManager {
   }
 
   private applyDOM(): void {
-    if (this.mobileDisabled) {
-      if (typeof document !== 'undefined') {
-        document.body.classList.remove('cursor-hidden-active');
-      }
-      if (this.cursorEl) {
-        this.cursorEl.style.opacity = '0';
-      }
-      return;
-    }
 
     const { hideSystemCursor, showCustomArrow } = resolveCursorVisibility({
       screenState: this.screenState,

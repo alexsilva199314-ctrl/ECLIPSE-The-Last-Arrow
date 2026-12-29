@@ -1,0 +1,23 @@
+ECLIPSE — A ULTIMA FLECHA (Como gerar o arquivo .EXE no Windows)
+=================================================================
+
+1. Instale o Node.js (versao LTS) no seu Windows, caso ainda nao tenha:
+   https://nodejs.org
+
+2. Extraia a pasta baixada do projeto e de dois cliques no arquivo:
+   GERAR-EXE.bat
+
+   (Ou, se preferir pelo terminal/PowerShell dentro da pasta:)
+   npm install
+   npm run build:exe
+
+3. Quando terminar, a pasta "release" vai abrir automaticamente com 2 arquivos:
+   - ECLIPSE - A Ultima Flecha (Portable).exe
+     -> Arquivo unico pronto para rodar em qualquer PC Windows (sem precisar instalar).
+   - ECLIPSE - A Ultima Flecha (Instalador).exe
+     -> Instalador tradicional do Windows com atalho na Area de Trabalho e Menu Iniciar.
+
+Dicas no executavel .EXE:
+- Pressione F11 ou Alt+Enter a qualquer momento para alternar Tela Cheia.
+- Seu progresso, controles e selos ficam salvos automaticamente no PC.
+- O Ranking Global e o Reportar Bug continuam funcionando quando o PC estiver online.
